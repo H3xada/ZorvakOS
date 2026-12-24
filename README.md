@@ -70,7 +70,7 @@ less reading:
   button is there.
 - **Terminals that stay open and background jobs.** `shell_session` and `job_start`.
 - **One look at the whole computer.** `overview`.
-- **A short list of tools.** Agents see the 19 most used ones; `find_actions` finds the rest and `batch`
+- **A short list of tools.** Agents see the 24 most used ones; `find_actions` finds the rest and `batch`
   runs them ([why](https://www.anthropic.com/research/advanced-tool-use)). Set `AGENTD_TOOLS=all` to
   offer every action as a tool.
 - **Try several ways at once.** `fork_create` copies a folder at almost no cost on Btrfs; `fork_keep`
@@ -87,6 +87,15 @@ Try it in a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and shar
 [Releases](https://github.com/H3xada/ZorvakOS/releases) for your graphics, download all of its files into one folder, and
 open `join-iso.cmd` on Windows. It makes `ZorvakOS.iso`. To make a new installer, run the "Build
 installer" workflow under Actions.
+
+**On a real computer.** Installing on the whole disk erases Windows and every file on it, so copy what you
+want to keep somewhere else first.
+
+1. Take a USB drive of 16 GB or more; everything on it is erased too. Open [Rufus](https://rufus.ie) on
+   Windows, choose the drive and `ZorvakOS.iso`, press Start, and pick **DD image** when it asks.
+2. Restart with the drive plugged in and open the computer's start menu (often F12, F9, F8 or Esc) to
+   start from it. If it refuses, turn off Secure Boot in the computer's firmware settings.
+3. Choose the disk to install on and make your account.
 
 **From Bazzite.** Install the KDE edition of Bazzite, then run one of these and restart:
 
