@@ -1,5 +1,6 @@
 # Runs in the test's Windows: takes commands from vm.py on the host and sends back what they print.
-param([switch]$Install)
+# Each command runs in its own process, so one that hangs can be ended.
+param([switch]$Install, [string]$Command)
 $ProgressPreference = 'SilentlyContinue'
 if ($Install) {
     Copy-Item $PSCommandPath C:\agent.ps1
@@ -13,6 +14,25 @@ if ($Install) {
     Register-ScheduledTask agent -Action $run -Principal $who -Settings $how -Trigger (New-ScheduledTaskTrigger -AtLogOn) | Out-Null
     Start-ScheduledTask agent
     exit
+}
+
+if (-not $Command) {
+    while ($true) {
+        try {
+            $next = Invoke-WebRequest http://10.0.2.2:8111/next -UseBasicParsing -TimeoutSec 60
+            if ($next.StatusCode -ne 200) { continue }
+            $id = $next.Headers['X-Id']
+            [IO.File]::WriteAllText('C:\command.ps1', $next.Content, (New-Object Text.UTF8Encoding $true))
+            Remove-Item C:\answer.txt -ErrorAction Ignore
+            $child = Start-Process powershell.exe '-ExecutionPolicy Bypass -File C:\agent.ps1 -Command C:\command.ps1' -WindowStyle Hidden -PassThru
+            if (-not $child.WaitForExit(1000 * $next.Headers['X-Seconds'])) {
+                $child.Kill()
+                $process = Get-Process ZorvakOS-Setup -ErrorAction Ignore
+                $text = "HUNG, the program responds: $($process.Responding)"
+            } else { $text = Get-Content C:\answer.txt -Raw }
+            Invoke-WebRequest "http://10.0.2.2:8111/done?$id" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes("$text ")) -UseBasicParsing -TimeoutSec 60 | Out-Null
+        } catch { Start-Sleep 2 }
+    }
 }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -34,6 +54,14 @@ function Press($id) {
     $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 function Fill($id, $text) { (Find $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+function Choose($id, $text) {
+    $box = Find $id
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep 1
+    $item = $box.FindFirst($scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, $text))
+    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+}
 function Page {
     $window = Window
     if (-not $window) { return 'closed' }
@@ -41,12 +69,5 @@ function Page {
         Where-Object { $_.Current.AutomationId -match '^[a-zA-Z]+$' } | ForEach-Object { $_.Current.AutomationId + ': ' + $_.Current.Name }
 }
 
-while ($true) {
-    try {
-        $next = Invoke-WebRequest http://10.0.2.2:8111/next -UseBasicParsing -TimeoutSec 60
-        if ($next.StatusCode -ne 200) { continue }
-        $id = $next.Headers['X-Id']
-        try { $text = . ([scriptblock]::Create($next.Content)) 2>&1 | Out-String -Width 300 } catch { $text = "ERROR $_" }
-        Invoke-WebRequest "http://10.0.2.2:8111/done?$id" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($text + ' ')) -UseBasicParsing -TimeoutSec 60 | Out-Null
-    } catch { Start-Sleep 2 }
-}
+try { $text = . $Command 2>&1 | Out-String -Width 300 } catch { $text = "ERROR $_" }
+[IO.File]::WriteAllText('C:\answer.txt', $text)

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -64,7 +65,7 @@ class Commands:
                     return
                 outer.last_seen = time.time()
                 try:
-                    number, script = outer.waiting.get(timeout=5)
+                    number, script, seconds = outer.waiting.get(timeout=5)
                 except queue.Empty:
                     self.send_response(204)
                     self.end_headers()
@@ -72,6 +73,7 @@ class Commands:
                 data = script.encode()
                 self.send_response(200)
                 self.send_header("X-Id", number)
+                self.send_header("X-Seconds", str(seconds))
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -98,8 +100,8 @@ class Commands:
 
     def run(self, script, minutes=3, needed=True):
         number = uuid.uuid4().hex
-        self.waiting.put((number, script))
-        end = time.time() + minutes * 60
+        self.waiting.put((number, script, int(minutes * 60)))
+        end = time.time() + minutes * 60 + 60
         while time.time() < end:
             if number in self.answers:
                 return self.answers.pop(number)
@@ -199,6 +201,14 @@ class Machine:
         except (ConnectionError, BrokenPipeError):
             pass
 
+    def show(self):
+        """Puts a small picture of the screen in the log, for where the kept ones cannot be opened."""
+        if self.running():
+            picture = self.folder / "show.png"
+            self.ask("screendump", filename=str(picture), format="png")
+            small = subprocess.run(["convert", str(picture), "-resize", "800x", "-quality", "45", "jpg:-"], check=True, capture_output=True).stdout
+            print("PICTURE " + base64.b64encode(small).decode(), flush=True)
+
     def traffic(self):
         """How many bytes were read from and written to the disk since the start of this virtual machine."""
         for drive in self.ask("query-blockstats"):
@@ -221,7 +231,10 @@ class Machine:
             except subprocess.TimeoutExpired:
                 if step % 12 == 0:
                     self.shot(name)
+                if step % 60 == 24:
+                    self.show()
         self.shot(name + "-too-long")
+        self.show()
         return False
 
 
@@ -279,7 +292,7 @@ def layout():
 
 
 def page():
-    return COMMANDS.run("Page", needed=False) or "Windows does not answer"
+    return COMMANDS.run("Page", needed=False, minutes=0.5) or "Windows does not answer"
 
 
 def wait_page(*wanted, minutes=3):
@@ -291,6 +304,7 @@ def wait_page(*wanted, minutes=3):
             return text
         if time.time() > end:
             VM.shot("unexpected-page")
+            VM.show()
             raise TimeoutError(f"waited for {wanted}, got:\n{text}")
         time.sleep(3)
 
@@ -301,7 +315,16 @@ def open_setup():
     return wait_page("next", "firmware", "again")
 
 
+def has_release(version):
+    """Whether the program would find an installer for this kind of graphics."""
+    request = urllib.request.Request("https://api.github.com/repos/H3xada/ZorvakOS/releases?per_page=100")
+    names = [release["tag_name"] for release in json.load(urllib.request.urlopen(request, timeout=60))]
+    return any(name.startswith(version + "-installer-") and int(name.rpartition("-")[2]) > 7 for name in names)
+
+
 def fill_account():
+    if not has_release("zorvakos"):
+        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose version 'NVIDIA GTX 16, RTX 20 or newer'"))
     COMMANDS.run("Press next")
     wait_page("download")
     VM.shot("account")
@@ -387,7 +410,7 @@ def scenario_install(vm):
     say_yes()
     wait_installer(vm)
     vm.ask("set-action", reboot="shutdown")
-    check("the installer finishes and restarts", vm.wait_end(60, "installer"))
+    check("the installer finishes and restarts", vm.wait_end(35, "installer"))
     if vm.running():
         vm.cut()
     check_installed(vm, "installed")
@@ -462,7 +485,7 @@ def scenario_trouble(vm):
     vm.shot("cut-while-installing")
     vm.cut()
     vm.start(until_restart=True)
-    check("the installer starts again by itself and finishes", vm.wait_end(60, "installer-again"))
+    check("the installer starts again by itself and finishes", vm.wait_end(35, "installer-again"))
     if vm.running():
         vm.cut()
     check_installed(vm, "after-power-cut")
@@ -509,7 +532,7 @@ def scenario_bitlocker(vm):
     say_yes()
     wait_installer(vm)
     vm.ask("set-action", reboot="shutdown")
-    check("the installer replaces a BitLocker disk", vm.wait_end(60, "installer"))
+    check("the installer replaces a BitLocker disk", vm.wait_end(35, "installer"))
     if vm.running():
         vm.cut()
     vm.tpm = False
@@ -538,6 +561,7 @@ if __name__ == "__main__":
         globals()["scenario_" + scenario](VM)
     except Exception as problem:  # the pictures and results so far still matter
         VM.shot("problem")
+        VM.show()
         check("the test ran to its end", False, repr(problem))
         raise
     finally:
