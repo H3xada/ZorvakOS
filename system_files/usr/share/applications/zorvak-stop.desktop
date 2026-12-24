@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Stop AI agents
+Comment=Ends everything AI agents are running and blocks them until you resume
+Exec=/usr/libexec/zorvak-agents stop
+Icon=process-stop
+Categories=System;
+X-KDE-Shortcuts=Meta+Shift+Escape

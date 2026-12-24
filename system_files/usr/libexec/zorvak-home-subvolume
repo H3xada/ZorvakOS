@@ -1,0 +1,26 @@
+#!/bin/bash
+# Turns a folder on Btrfs into a subvolume with the same contents. Does nothing
+# when it already is one, is a mount of its own, or is not on Btrfs.
+set -euo pipefail
+
+home=$1
+new=$home.new-subvolume
+old=$home.old-folder
+
+# Finish a run that lost power between the two renames below.
+if [[ ! -e $home && -d $old ]]; then
+    mv -- "$old" "$home"
+fi
+
+[[ $(stat -f -c %T -- "$home") == btrfs ]] || exit 0
+[[ $(stat -c %i -- "$home") != 256 ]] || exit 0
+! mountpoint -q -- "$home" || exit 0
+
+if [[ -e $new ]]; then
+    btrfs subvolume delete -- "$new"
+fi
+btrfs subvolume create -- "$new"
+cp -a --reflink=always -- "$home/." "$new/"
+mv -- "$home" "$old"
+mv -- "$new" "$home"
+rm -rf -- "$old"

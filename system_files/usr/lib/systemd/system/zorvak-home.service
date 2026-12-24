@@ -1,0 +1,13 @@
+[Unit]
+Description=Make /var/home a Btrfs subvolume so it can be snapshotted
+RequiresMountsFor=/var/home
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-user-sessions.service display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/zorvak-home-subvolume /var/home
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ZorvakOS screen control
+# KWin lets only this exact program take pictures of the screen.
+Exec=/usr/libexec/agentd-screen/bin/python3
+NoDisplay=true
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

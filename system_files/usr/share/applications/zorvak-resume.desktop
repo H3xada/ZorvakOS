@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Resume AI agents
+Comment=Lets AI agents work again after a stop
+Exec=/usr/libexec/zorvak-agents resume
+Icon=media-playback-start
+Categories=System;

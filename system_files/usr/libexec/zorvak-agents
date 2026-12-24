@@ -1,0 +1,7 @@
+#!/bin/bash
+# The desktop's stop and resume buttons.
+if message=$(aictl "$1" 2>&1); then
+    notify-send --app-name=ZorvakOS --icon=system-shutdown "$message"
+else
+    notify-send --app-name=ZorvakOS --urgency=critical --icon=dialog-error "Could not $1 agents" "$message"
+fi

@@ -1,0 +1,129 @@
+"""aictl: the command line form of every agentd action.
+
+An action's required values are given in order and the others as options:
+file_write(path, content, append) becomes: aictl file write PATH CONTENT --append
+"""
+
+import argparse
+import base64
+import inspect
+import json
+import os
+import sys
+import time
+import typing
+from pathlib import Path
+
+from .actions import all_actions
+from .client import AgentdError, call
+
+
+def _add_arguments(parser: argparse.ArgumentParser, function) -> None:
+    hints = typing.get_type_hints(function)
+    for name, parameter in inspect.signature(function).parameters.items():
+        if name == "self":
+            continue
+        kind = hints[name]
+        required = parameter.default is parameter.empty
+        flag = name if required else f"--{name.replace('_', '-')}"
+        if kind is bool:
+            parser.add_argument(flag, action="store_true")
+        elif typing.get_origin(kind) is typing.Literal:
+            parser.add_argument(flag, choices=typing.get_args(kind), default=parameter.default)
+        elif list[str] in typing.get_args(kind):
+            # Everything after the action's own values belongs to the program it opens.
+            parser.add_argument(name, nargs=argparse.REMAINDER)
+        else:
+            parser.add_argument(flag, type=kind, default=parameter.default)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="aictl", description="Control this computer.")
+    areas = parser.add_subparsers(dest="area", required=True, metavar="COMMAND")
+    groups: dict[str, argparse._SubParsersAction] = {}
+    names = list(all_actions())
+    for name, function in all_actions().items():
+        area, _, verb = name.partition("_")
+        summary = inspect.getdoc(function).splitlines()[0]
+        if verb and sum(n.startswith(f"{area}_") for n in names) > 1:
+            if area not in groups:
+                group = areas.add_parser(area, help=f"{area} actions")
+                groups[area] = group.add_subparsers(dest="verb", required=True, metavar="ACTION")
+            command = groups[area].add_parser(verb.replace("_", "-"), help=summary)
+        else:
+            command = areas.add_parser("run" if name == "shell_run" else name.replace("_", "-"), help=summary)
+        command.description = inspect.getdoc(function)
+        command.set_defaults(action=name)
+        command.add_argument("--json", action="store_true", help="print the raw answer")
+        _add_arguments(command, function)
+        if name == "screen_shot":
+            command.add_argument("--output", default="screenshot.png", help="where to save the picture")
+    agent = areas.add_parser("agent", help="Start an AI agent under the stop button")
+    agent.add_argument("command", nargs=argparse.REMAINDER)
+    agent.set_defaults(action="agent")
+    return parser
+
+
+def _start_agent(command: list[str]) -> int:
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if not command:
+        print("aictl: name the agent to start, such as: aictl agent claude", file=sys.stderr)
+        return 2
+    call("adopt", {}, agent="", via="cli")
+    os.environ.setdefault("AGENTD_AGENT", Path(command[0]).name)
+    try:
+        os.execvp(command[0], command)
+    except FileNotFoundError:
+        print(f"aictl: {command[0]} was not found", file=sys.stderr)
+        return 127
+
+
+def _print_log(entries: list[dict]) -> None:
+    for entry in reversed(entries):
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(entry["time"]))
+        outcome = entry.get("error") or {"start": "running", "done": "ok"}.get(entry["event"], entry["event"])
+        args = json.dumps(entry.get("args", {}), ensure_ascii=False)
+        print(f"{entry['id']:>5}  {when}  {entry.get('agent') or '-'}  {entry.get('action')} {args}  {outcome}")
+
+
+def main() -> int:
+    options = vars(build_parser().parse_args())
+    action = options.pop("action")
+    for unused in ("area", "verb"):
+        options.pop(unused, None)
+    try:
+        if action == "agent":
+            return _start_agent(options["command"])
+        raw, output = options.pop("json"), options.pop("output", None)
+        if (options.get("arguments") or [])[:1] == ["--"]:
+            options["arguments"] = options["arguments"][1:]
+        result = call(action, options, agent=os.environ.get("AGENTD_AGENT", "owner"), via="cli")
+    except AgentdError as error:
+        print(f"aictl: {error}", file=sys.stderr)
+        return 1
+    if output:
+        Path(output).write_bytes(base64.b64decode(result.pop("image_png_base64")))
+        result["saved_to"] = output
+    if raw:
+        print(json.dumps(result, ensure_ascii=False))
+    elif action == "log":
+        _print_log(result)
+    elif action == "shell_run":
+        sys.stdout.write(result["stdout"])
+        sys.stderr.write(result["stderr"])
+        if result["timed_out"]:
+            print("aictl: the command ran out of time", file=sys.stderr)
+            return 124
+        return result["exit_code"] if result["exit_code"] >= 0 else 128 - result["exit_code"]
+    elif action == "file_read" and "text" in result:
+        sys.stdout.write(result["text"])
+    elif isinstance(result, str):
+        print(result)
+    else:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

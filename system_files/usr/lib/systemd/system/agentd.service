@@ -1,0 +1,18 @@
+[Unit]
+Description=Lets AI agents control this computer
+After=zorvak-home.service
+
+[Service]
+ExecStart=/usr/libexec/agentd/bin/agentd
+Restart=on-failure
+RuntimeDirectory=agentd
+RuntimeDirectoryMode=0755
+StateDirectory=agentd
+StateDirectoryMode=0700
+# agentd keeps what agents start in a cgroup of its own, next to the one it runs in.
+Delegate=yes
+DelegateSubgroup=supervisor
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target
