@@ -8,8 +8,7 @@ env:
   IMAGE: ghcr.io/h3xada/zorvakos:latest # output of build.yml, keep in sync
   # Newer builders look for a "bazzite" package source and stop: osbuild/image-builder issue 2866.
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8"
-  # Supplies the packages the installer itself is made of; the builder finds no usable package source in Bazzite.
-  TOOLS_IMAGE: quay.io/fedora/fedora-bootc:45
+  TOOLS_IMAGE: localhost/installer-tools
 
 concurrency:
   group: ${{ github.workflow }}
@@ -38,8 +37,15 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
 
-      - name: Get the installer's packages
-        run: sudo podman pull "$TOOLS_IMAGE"
+      # The installer program is made of Fedora's packages. The builder looks for
+      # package sources only in /etc, and Fedora now keeps them elsewhere.
+      - name: Prepare the installer's package sources
+        run: |
+          sudo podman build --tag "$TOOLS_IMAGE" - << 'EOF'
+          FROM quay.io/fedora/fedora-bootc:45
+          RUN find / -xdev -name '*.repo' -not -path '/etc/*' -not -path '/sysroot/*' -exec cp -vn -t /etc/yum.repos.d/ {} + \
+              && grep -r -e '^\[' -e '^enabled' /etc/yum.repos.d/ && dnf repolist
+          EOF
 
       - name: Build the ISO
         id: build
