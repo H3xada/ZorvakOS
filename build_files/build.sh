@@ -2,20 +2,23 @@
 
 set -ouex pipefail
 
+# Fedora's servers fail to answer now and then, hence the second try.
+packages() { dnf5 install -y "$@" || { sleep 30; dnf5 install -y "$@"; }; }
+
 cp -avf "/ctx/system_files"/. /
 
 # The installer is built from Fedora's packages, and its builder only looks for
 # their sources here. Files here take the place of those with the same name.
 cp -vn /usr/share/dnf5/repos.d/fedora*.repo /etc/yum.repos.d/
 
-dnf5 install -y at-spi2-core btrfs-progs libei python3-dbus python3-gobject rsync umu-launcher wl-clipboard wtype
+packages at-spi2-core btrfs-progs libei python3-dbus python3-gobject rsync umu-launcher wl-clipboard wtype
 
 # What agents reach for most, so they do not lose steps installing it.
-dnf5 install -y dosfstools exfatprogs fd-find gh git jq lsof nodejs-npm ntfsprogs pciutils ripgrep strace usbutils uv
+packages dosfstools exfatprogs fd-find gh git jq lsof nodejs-npm ntfsprogs pciutils ripgrep strace usbutils uv
 
 # The ZorvakOS browser is Chromium, started by browser_host.py. Its own entry in
 # the menu would open it without that, so only ours is shown.
-dnf5 install -y chromium
+packages chromium
 command -v chromium-browser
 sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/chromium-browser.desktop
 
@@ -29,10 +32,9 @@ python3 -m venv --copies --system-site-packages /usr/libexec/agentd-screen
 /usr/libexec/agentd-screen/bin/pip install --no-cache-dir -c /ctx/constraints.txt "/tmp/agentd[screen]"
 /usr/libexec/agentd-screen/bin/python3 -c "import kwin_mcp.core, agentd.screen_helper, agentd.screen_watcher"
 
-
 # Reads text off the pixels of games and other programs that describe nothing.
 # Its libraries are not ready for Fedora's own Python yet.
-dnf5 install -y python3.14
+packages python3.14
 python3.14 -m venv /usr/libexec/agentd-read
 /usr/libexec/agentd-read/bin/pip install --no-cache-dir -c /ctx/constraints.txt \
     rapidocr onnxruntime opencv-python-headless

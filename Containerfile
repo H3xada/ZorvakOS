@@ -3,7 +3,8 @@ ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
 
 # The program that reads Windows programs from the inside
 FROM quay.io/fedora/fedora:45 AS windows
-RUN dnf5 install -y mingw64-gcc
+# Fedora's servers fail to answer now and then, hence the second try.
+RUN dnf5 install -y mingw64-gcc || { sleep 30; dnf5 install -y mingw64-gcc; }
 COPY windows /windows
 RUN x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -s -o /look.exe /windows/look.c
 
