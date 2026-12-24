@@ -82,11 +82,11 @@ proton=GE-Proton11-17
 releases=https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$proton
 curl -fsSL --retry 5 -o "/tmp/$proton-x86_64.tar.gz" "$releases/$proton-x86_64.tar.gz"
 curl -fsSL --retry 5 "$releases/$proton-x86_64.sha512sum" | (cd /tmp && sha512sum -c -)
-mkdir -p /usr/share/zorvakos/proton
-tar -xzf "/tmp/$proton-x86_64.tar.gz" -C /usr/share/zorvakos/proton --strip-components=1 --no-same-owner
+tar -tzf "/tmp/$proton-x86_64.tar.gz" > /tmp/files
+grep '^[^/]*/proton$' /tmp/files
+rm /tmp/files
+install -D -m 0644 "/tmp/$proton-x86_64.tar.gz" "/usr/share/zorvakos/proton/$proton.tar.gz"
 rm "/tmp/$proton-x86_64.tar.gz"
-test -x /usr/share/zorvakos/proton/proton
-du -sh /usr/share/zorvakos/proton
 
 # Steam is there when someone opens it, not at every sign-in.
 rm -fv /etc/skel/.config/autostart/steam.desktop /etc/xdg/autostart/steam.desktop

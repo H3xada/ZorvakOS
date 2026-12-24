@@ -106,6 +106,7 @@ echo 'tester:zt-only-for-this-vm' | chpasswd
 mkdir -p /etc/sddm.conf.d /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=tester\nSession=plasma\n' |
     tee /etc/sddm.conf.d/zz-test.conf /etc/plasmalogin.conf.d/zz-test.conf >> /etc/plasmalogin.conf
+runuser -u tester -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15

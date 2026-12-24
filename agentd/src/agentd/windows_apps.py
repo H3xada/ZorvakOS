@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import urllib.error
 import urllib.request
 import zipfile
@@ -27,13 +28,37 @@ NOT_THE_PROGRAM = re.compile(
     r"unins|remove|read ?me|help|manual|licen|website|home ?page|on the web|release notes|what.?s new|change ?log|"
     r"report|crash|update|setup|redist|documentation|faq|support", re.I)  # fmt: skip
 FROM_WINDOWS = {"common files", "internet explorer", "windows media player", "windows nt"}
-PROTON = Path("/usr/share/zorvakos/proton")  # comes with the system
+PROTON = Path("/usr/share/zorvakos/proton")  # has the packed Proton that comes with the system
+UNPACK = """
+set -e
+mkdir -p "$1"
+new=$(mktemp -d "$1/.proton-XXXXXX")
+tar -xzf "$3" -C "$new" --strip-components=1
+chmod 0755 "$new"
+mv -T "$new" "$1/$2"
+"""
+_unpacking = threading.Lock()
 
 
-def proton_env(prefix: Path) -> dict[str, str]:
-    """What umu-run needs to know to run a program in this Windows folder."""
-    built_in = {"PROTONPATH": str(PROTON)} if PROTON.is_dir() else {}
-    return {"WINEPREFIX": str(prefix), "GAMEID": "umu-default", **built_in}
+def proton_env(prefix: Path, home: Path) -> dict[str, str]:
+    """What umu-run needs to know to run a program in this Windows folder.
+
+    Proton is unpacked in the person's home folder, where Steam keeps its own:
+    it writes in its folder, and what it runs in cannot see /usr.
+    """
+    env = {"WINEPREFIX": str(prefix), "GAMEID": "umu-default"}
+    for packed in PROTON.glob("*.tar.gz"):
+        folder, name = home / ".local/share/Steam/compatibilitytools.d", packed.name.removesuffix(".tar.gz")
+        with _unpacking:
+            if not (folder / name / "proton").is_file():
+                owner = home.stat()
+                command = ["sh", "-c", UNPACK, "unpack", str(folder), name, str(packed)]
+                result = subprocess.run(command, user=owner.st_uid, group=owner.st_gid, extra_groups=[], cwd="/",
+                                        env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)  # fmt: skip
+                if result.returncode:
+                    raise ActionError(f"Proton could not be unpacked: {result.stderr.strip()}")
+        env["PROTONPATH"] = str(folder / name)
+    return env
 
 
 def choose_installer(manifest: dict) -> dict:
@@ -220,14 +245,14 @@ def save_icon(program: Path, target: Path) -> bool:
         group.unlink(missing_ok=True)
 
 
-def menu_entry(name: str, prefix: Path, program: dict, icon: str) -> str:
+def menu_entry(name: str, prefix: Path, home: Path, program: dict, icon: str) -> str:
     """What puts a Windows program in the menu, for people as well as agents."""
 
     def quoted(text: str) -> str:
         text = re.sub(r'(["`$\\])', r"\\\1", text).replace("\\", "\\\\").replace("%", "%%")
         return f'"{text}"'
 
-    variables = [f"{name}={value}" for name, value in proton_env(prefix).items()]
+    variables = [f"{name}={value}" for name, value in proton_env(prefix, home).items()]
     command = ["env", *variables, "umu-run", program["path"], *program["arguments"]]
     folder = str(Path(program["path"]).parent).replace("\\", "\\\\")
     return (f"[Desktop Entry]\nType=Application\nName={' '.join(name.split())}\nComment=Windows program\n"

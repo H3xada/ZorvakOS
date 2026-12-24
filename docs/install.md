@@ -1,9 +1,8 @@
 # Installing ZorvakOS
 
 > [!WARNING]
-> There is no installer ready to use yet. The one on the releases page, `zorvakos-installer-7`, cannot open
-> `.exe` programs and was never tested by installing it. In test installs of the same system, the login screen
-> did not appear. Every installer after number 7 is published only when a test install has passed.
+> The newest installers install and start in a virtual machine, but cannot open `.exe` programs yet. Don't use
+> `zorvakos-installer-7`: it was published before installers were tested by installing them.
 > ZorvakOS has not been tested on a real computer. Until that changes, use these steps only in a virtual
 > machine or on a computer you can erase.
 
@@ -12,7 +11,7 @@
 | Graphics | Installer on the releases page | System image |
 | --- | --- | --- |
 | AMD or Intel | `zorvakos-installer-…` | `ghcr.io/h3xada/zorvakos:latest` |
-| NVIDIA GTX 16, RTX 20 or newer | `zorvakos-nvidia-installer-…` (none published yet) | `ghcr.io/h3xada/zorvakos-nvidia:latest` |
+| NVIDIA GTX 16, RTX 20 or newer | `zorvakos-nvidia-installer-…` | `ghcr.io/h3xada/zorvakos-nvidia:latest` |
 
 ## Get the installer
 
@@ -52,7 +51,7 @@ It is not ready to use.
 
 ## From Bazzite
 
-The published system images have a fix for `.exe` programs that is still being tested. Install the KDE edition of Bazzite, then run one of these and restart:
+The published system images can't open `.exe` programs yet either. Install the KDE edition of Bazzite, then run one of these and restart:
 
 ```bash
 sudo bootc switch ghcr.io/h3xada/zorvakos:latest          # AMD or Intel graphics

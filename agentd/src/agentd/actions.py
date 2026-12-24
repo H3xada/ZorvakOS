@@ -163,15 +163,17 @@ class Actions(
 
         Each prefix is a separate Windows folder with its own C: drive. Use the
         same prefix for an installer and the program it installs. The first run
-        takes longer, because it downloads what Proton runs in. Creates a restore point first.
+        takes longer, because it unpacks Proton and downloads what it runs in.
+        Creates a restore point first.
         """
         target = self._path(path)
         if not target.is_file():
             raise ActionError(f"{target} does not exist")
         folder = self._prefix(prefix)
+        proton = proton_env(folder, find_desktop().home)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton_env(folder))
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton)
         return {**started, "c_drive": str(folder / "drive_c")}
 
     def exe_prefixes(self) -> list[str]:

@@ -227,7 +227,7 @@ class Pixels:
                 say({"note": self.broken})
                 return
             self._reader = subprocess.Popen(READER, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
-            GLib.io_add_watch(self._reader.stdout.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, self._answer)
+            self._listening = GLib.io_add_watch(self._reader.stdout.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, self._answer)
             self._buffer = b""
         x, y, width, height = window["client"]
         scale = picture["width"] / max(1, width)
@@ -274,8 +274,10 @@ class Pixels:
     def rest(self) -> None:
         """Give back the memory the reader takes; the next picture starts it again."""
         if self._reader is not None and not self._asked and not self.broken:
+            # GLib would check a closed file again and again, without a pause.
+            GLib.source_remove(self._listening)
             self._reader.kill()
-            self._reader.wait()
+            self._reader.communicate()
             self._reader = None
 
     def close(self) -> None:

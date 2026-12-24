@@ -22,8 +22,7 @@ from .desktop import find_desktop
 from .processes import Stopped
 from .windows_apps import (
     ABOUT, choose_installer, download, end_programs, find_programs, menu_entry, quiet_switches, read_about,
-    proton_env,
-    save_icon, unpack_program,
+    proton_env, save_icon, unpack_program,
 )  # fmt: skip
 
 STORE_APP = "zorvak-store"
@@ -235,7 +234,7 @@ class StoreActions(Base):
         log = self._config.state / "apps" / f"{self._id}.log"
         log.parent.mkdir(exist_ok=True, mode=0o700)
         with open(log, "ab") as output:
-            work = self._start_installer(["umu-run", *command], proton_env(prefix), output)
+            work = self._start_installer(["umu-run", *command], proton_env(prefix, find_desktop().home), output)
         started, settled = time.monotonic(), None
         while work.poll() is None:
             self._stop_check()
@@ -280,7 +279,7 @@ class StoreActions(Base):
             icon = prefix / f"zorvak-icon-{number}.png"
             has_icon = save_icon(Path(program["path"]), icon)
             entry = folder / f"zorvak-{prefix.name}{f'-{number}' if number > 1 else ''}.desktop"
-            entry.write_text(menu_entry(program["name"], prefix, program, str(icon) if has_icon else ""), encoding="utf-8")
+            entry.write_text(menu_entry(program["name"], prefix, find_desktop().home, program, str(icon) if has_icon else ""), encoding="utf-8")
             entries.append({**program, "menu": str(entry), "icon": str(icon) if has_icon else ""})
             for path in (entry, icon) if has_icon else (entry,):
                 os.chown(path, account.pw_uid, account.pw_gid)
@@ -373,7 +372,7 @@ class StoreActions(Base):
                 raise ActionError(f"{app} is not installed")
             program = about["programs"][0]
             return self._open_in_desktop(["umu-run", program["path"], *program["arguments"], *arguments],
-                                         proton_env(prefix))  # fmt: skip
+                                         proton_env(prefix, find_desktop().home))  # fmt: skip
         command = ["flatpak", "run", app] if app in self._installed() else [app]
         return self._open_in_desktop([*command, *arguments])
 
