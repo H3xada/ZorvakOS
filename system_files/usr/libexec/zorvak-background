@@ -1,0 +1,125 @@
+#!/usr/bin/python3 -I
+"""Changes the picture behind the desktop and the lock screen, for the user who runs it.
+
+    zorvak-background set PICTURE [--where both|desktop|lock]
+    zorvak-background reset [--where both|desktop|lock]
+    zorvak-background show
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+DEFAULTS = {"desktop": "/usr/share/wallpapers/Shadow", "lock": "/usr/share/wallpapers/ShadowLock"}
+LOCK = ["--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.image",
+        "--group", "General", "--key", "Image"]  # fmt: skip
+PLUGIN = ["--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin"]
+SCRIPT = """
+for (const desktop of desktops()) {
+    desktop.wallpaperPlugin = "org.kde.image";
+    desktop.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    desktop.writeConfig("Image", %s);
+}
+"""
+READ = """
+const all = desktops().filter(d => d.screen !== -1);
+if (all.length) {
+    all[0].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    print(all[0].wallpaperPlugin === "org.kde.image" ? all[0].readConfig("Image", "") : "");
+}
+"""
+
+
+class Problem(Exception):
+    pass
+
+
+def run(*command: str) -> str:
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Problem(f"The desktop did not answer: {error}") from None
+    if done.returncode:
+        raise Problem((done.stderr or done.stdout).strip().splitlines()[-1] if done.stderr or done.stdout
+                      else f"{command[0]} failed")  # fmt: skip
+    return done.stdout.strip()
+
+
+def shell(script: str) -> str:
+    """Plasma changes its own settings; a file changed behind its back would be overwritten."""
+    answer = run("gdbus", "call", "--session", "--dest", "org.kde.plasmashell", "--object-path", "/PlasmaShell",
+                 "--method", "org.kde.PlasmaShell.evaluateScript", script)  # fmt: skip
+    return answer.removeprefix("('").removesuffix("',)").replace("\\n", "\n").strip()
+
+
+def readable(picture: str) -> Path:
+    path = Path(picture).expanduser().absolute()
+    try:
+        with open(path, "rb") as file:
+            start = file.read(512)
+    except IsADirectoryError:
+        raise Problem(f"{path} is a folder, not a picture") from None
+    except OSError as error:
+        raise Problem(f"{path} cannot be opened: {error.strerror}") from None
+    known = (start.startswith((b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF8", b"BM")) or b"<svg" in start
+             or (start[:4] == b"RIFF" and start[8:12] == b"WEBP") or start[4:12] in (b"ftypavif", b"ftypheic")
+             or start.startswith((b"\xff\x0a", b"\0\0\0\x0cJXL ")))  # fmt: skip
+    if not known:
+        raise Problem(f"{path.name} is not a picture this system can show")
+    return path
+
+
+def apply(where: str, picture: str) -> None:
+    address = Path(picture).as_uri()
+    if where in ("both", "desktop"):
+        shell(SCRIPT % json.dumps(address))
+    if where in ("both", "lock"):
+        run("kwriteconfig6", *PLUGIN, "org.kde.image")
+        run("kwriteconfig6", *LOCK, address)
+
+
+def show() -> dict:
+    def plain(address: str, default: str) -> str:
+        return unquote(address.removeprefix("file://")).rstrip("/") or default
+
+    return {
+        "desktop": plain(shell(READ), DEFAULTS["desktop"]),
+        "lock": plain(run("kreadconfig6", *LOCK), DEFAULTS["lock"]),
+        "default": DEFAULTS["desktop"],
+        "default_lock": DEFAULTS["lock"],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    actions = parser.add_subparsers(dest="action", required=True)
+    for name in ("set", "reset"):
+        action = actions.add_parser(name)
+        if name == "set":
+            action.add_argument("picture")
+        action.add_argument("--where", choices=("both", "desktop", "lock"), default="both")
+    actions.add_parser("show")
+    options = parser.parse_args()
+    if os.getuid() == 0:
+        raise Problem("Run this as the person whose background it is, not as root")
+    if options.action == "set":
+        apply(options.where, str(readable(options.picture)))
+    elif options.action == "reset":
+        for where, picture in DEFAULTS.items():
+            if options.where in ("both", where):
+                apply(where, picture)
+    else:
+        print(json.dumps(show()))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+        sys.exit(1)

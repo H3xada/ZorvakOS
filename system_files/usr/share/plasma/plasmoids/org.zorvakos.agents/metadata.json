@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Category": "Windows and Tasks",
+        "Description": "Shows what AI agents do, with stop and undo",
+        "EnabledByDefault": true,
+        "Icon": "zorvakos",
+        "Id": "org.zorvakos.agents",
+        "License": "Apache-2.0",
+        "Name": "AI agents"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

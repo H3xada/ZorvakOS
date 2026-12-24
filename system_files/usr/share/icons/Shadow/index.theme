@@ -1,0 +1,14 @@
+[Icon Theme]
+Name=Shadow
+Comment=Thin one colour icons for the main programs of ZorvakOS, Breeze for the rest
+Inherits=breeze-dark,breeze,hicolor
+Example=zorvak-files
+FollowsColorScheme=true
+Directories=apps
+
+[apps]
+Size=48
+MinSize=16
+MaxSize=512
+Context=Applications
+Type=Scalable

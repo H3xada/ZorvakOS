@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Description": "Flat frames with a cut corner, red while an agent uses the window",
+        "EnabledByDefault": false,
+        "Name": "Shadow"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "kcmodule": false,
+        "recommendedBorderSize": "Normal"
+    }
+}

@@ -56,6 +56,7 @@ WORDS = {
     "system_power": ("Turning off or restarting", "Turned off or restarted", ""),
     "undo": ("Undoing", "Undid the latest change", ""),
 }  # fmt: skip
+HANDS = {f"screen_{name}" for name in ("press", "fill", "click", "drag", "scroll", "type", "key")}
 PATHS = {"path", "source"}
 # Steps that hold other steps, or say nothing about the computer.
 UNSAID = {"batch", "wait_for", "status", "log", "restore_points", "find_actions", "events", "overview", "stop", "resume"}
@@ -78,6 +79,15 @@ def words(action: str, args: dict, running: bool) -> str:
     return f"{now if running else done} {subject}".strip()
 
 
+def window(action: str, args: dict) -> str:
+    """Part of the name of the window a step uses; * is the one in front."""
+    if action.startswith("browser_"):
+        return "zorvak-browser"
+    if action.startswith("screen_"):
+        return str(args.get("app_name", "")) or ("*" if action in HANDS else "")
+    return ""
+
+
 def agent_name(agent: str) -> str:
     """Agents are known by the command that starts them."""
     known = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "mcp": "AI agent", "": "AI agent"}
@@ -98,7 +108,7 @@ class Feed:
         step = {
             "id": number, "agent": agent_name(agent), "action": action, "started": time.time(), "ended": None,
             "text": words(action, args, running=True), "done": words(action, args, running=False),
-            "window": str(args.get("app_name", "")) if action.startswith("screen_") else "", "error": "",
+            "window": window(action, args), "error": "",
         }  # fmt: skip
         with self._changed:
             self._steps[number] = step
