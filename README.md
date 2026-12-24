@@ -1,11 +1,49 @@
 # ZorvakOS
 
-A Linux desktop that AI agents can fully control. It is built on [Bazzite](https://bazzite.gg), which
-also runs many Windows programs, and adds one service, `agentd`. Agents reach it through an MCP server
-or a command line. The owner can stop them, undo what they did, and read a log of every action.
+A Linux system made for AI agents. Agent control is part of the system itself: it starts early in boot,
+before anyone signs in, has root rights, and reaches every layer, from the kernel to the buttons of an
+open program. The system is built on [Bazzite](https://bazzite.gg), which also runs many Windows programs.
+The owner can stop agents, undo what they did, and read a log of every action.
 
-This is an early version. Not tested yet: starting the finished system, opening `.exe` files, taking
-pictures of the screen, and joining Wi-Fi.
+This is an early version. `tests/boot` starts the finished system in a virtual machine and uses it; the
+"Boot test" runs under [Actions](https://github.com/H3xada/ZorvakOS/actions) show what works. Joining
+Wi-Fi and running on a real computer are not tested yet.
+
+## What agents control
+
+| Layer | Actions |
+| --- | --- |
+| Boot and kernel | `boot`, `kernel`: boot arguments, kernel settings, load or block drivers |
+| System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
+| Network | `network`: Wi-Fi, addresses, firewall |
+| Files and commands | `file`, `run`, `shell-session`, `job`, `process` |
+| Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
+| Windows programs | `exe` |
+
+`aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
+
+## What makes agents fast here
+
+An agent spends most of its time waiting for its AI model, once per step
+([OSWorld-Human](https://arxiv.org/abs/2506.16042v1)). So the system is built to need fewer steps and
+less reading:
+
+- **Many actions in one call.** `batch` runs a list of steps in order or side by side.
+- **Act by name, see what changed.** `screen_press` and `screen_fill` answer with what appeared and went
+  away, so no separate look at the screen is needed
+  ([why](https://arxiv.org/html/2510.04607v1)). Reading the screen leaves out everything hidden.
+- **Wait inside the system.** `wait_for` answers the moment a file, port, service, log line, job or
+  button is there.
+- **Terminals that stay open and background jobs.** `shell_session` and `job_start`.
+- **One look at the whole computer.** `overview`.
+- **A short list of tools.** Agents see the 18 most used ones; `find_actions` finds the rest and `batch`
+  runs them ([why](https://www.anthropic.com/research/advanced-tool-use)). Set `AGENTD_TOOLS=all` to
+  offer every action as a tool.
+- **Try several ways at once.** `fork_create` copies a folder at almost no cost on Btrfs; `fork_keep`
+  takes the best result ([why](https://os-for-agent.github.io/papers/AgenticOS_2026_paper_8.pdf)).
+- **Scripts can do everything.** Every action is a command, so loops need no AI model in between.
+- **Ready from the start.** ripgrep, fd, jq, git, gh, uv, Node.js and more are installed, and the
+  computer does not go to sleep while an agent works.
 
 ## Install
 
@@ -22,30 +60,26 @@ installer" workflow under Actions.
 sudo bootc switch ghcr.io/h3xada/zorvakos:latest
 ```
 
-While the image is private, a machine needs access to `ghcr.io` for this and for system updates.
+## Use an agent
 
-## Connect an agent
+Install Claude Code, Codex or Gemini CLI, open a terminal and start it as usual. It finds the computer's
+tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
+talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
-`agentd-mcp` is an MCP server that talks over stdin and stdout. For Claude Code:
+Members of the `wheel` group may use the agent control; it gives them root without a password.
 
-```bash
-claude mcp add zorvakos -- agentd-mcp
-aictl agent claude
-```
-
-Starting the agent with `aictl agent` puts the agent itself under the stop button, as well as what it
-does through `agentd`. Members of the `wheel` group may use `agentd`; it gives them root without a
-password.
-
-Every MCP tool is also a command:
+Every action is also a command:
 
 ```bash
 aictl run "dnf5 --version"          # any command, as root
 aictl file write ~/note.txt "hello"
 aictl app install org.mozilla.firefox
 aictl exe run ~/Downloads/setup.exe
-aictl screen find "Save"
-aictl screen click 640 400
+aictl screen press "Save"
+aictl package install htop
+aictl batch '[{"action": "app_open", "args": {"app": "kwrite"}},
+              {"action": "wait_for", "args": {"kind": "control", "target": "New File"}},
+              {"action": "screen_press", "args": {"name": "New File"}}]'
 aictl --help
 ```
 
@@ -65,6 +99,7 @@ What this cannot do:
   points. In a virtual machine, take a snapshot from outside; that one is out of its reach.
 - Undoing a command or a Windows program puts home folders and `/etc` back to how they were before it.
   Your own changes there since then go too. A restore point is made first, so you can go forward again.
+- Formatting a disk cannot be undone.
 - Undo does not cover the rest of `/var`, system updates (use `aictl system rollback`), or anything that
   left the computer, such as a sent message.
 - Installing or removing a program from Flathub runs to its end even when you press stop.

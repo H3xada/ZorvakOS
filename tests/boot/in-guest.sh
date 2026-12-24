@@ -1,0 +1,134 @@
+#!/bin/bash
+# Runs as root inside the freshly started system, started by run.sh next to it.
+# Writes one PASS or FAIL line per check to results.txt in the folder given.
+out=$1
+results=$out/results.txt
+export HOME=/root
+
+check() { # NAME COMMAND...
+    local name=$1 output
+    shift
+    if output=$("$@" 2>&1); then
+        echo "PASS $name"
+    else
+        echo "FAIL $name: $(tr '\n' ' ' <<< "$output" | tail -c 600)"
+    fi | tee -a "$results"
+}
+has() { grep -qF -- "$1"; }
+milliseconds() { echo $(($(date +%s%N) / 1000000)); }
+
+# The control service answers while the system is still starting.
+timeout 60 bash -c 'until aictl status; do sleep 0.2; done' > "$out/first-status.txt" 2>&1
+echo "state when agentd first answered: $(systemctl is-system-running)" >> "$out/first-status.txt"
+systemctl is-system-running --wait > "$out/state.txt"
+systemctl --failed --no-legend --plain >> "$out/state.txt"
+journalctl -b --no-pager > "$out/journal-start.txt"
+stamp() { systemctl show -P ActiveEnterTimestampMonotonic "$1"; }
+before_login() { [[ $(stamp agentd.service) -gt 0 && $(stamp agentd.service) -lt $(stamp multi-user.target) ]]; }
+check "agentd starts before the login screen" before_login
+{ stamp agentd.service; stamp basic.target; stamp multi-user.target; } > "$out/stamps.txt"
+
+check "home folders can be snapshotted" bash -c "aictl status | grep -q '\"restore_points_cover_home\": true'"
+check "stop reaches child processes" bash -c "aictl status | grep -q '\"stop_reaches_child_processes\": true'"
+aictl overview > "$out/overview.json" 2>&1
+check "overview" jq -e '.kernel and (.disks | length > 0)' "$out/overview.json"
+aictl boot status > "$out/boot.json" 2>&1
+check "boot status" jq -e '.versions[0].running' "$out/boot.json"
+arguments() {
+    aictl boot arguments --add zorvak.test=1 && rpm-ostree kargs | has zorvak.test=1 &&
+        aictl undo && ! rpm-ostree kargs | has zorvak.test=1
+}
+check "boot arguments change and undo" arguments
+setting() {
+    local before
+    before=$(sysctl -n vm.swappiness)
+    aictl kernel setting-set vm.swappiness 42 && [[ $(sysctl -n vm.swappiness) == 42 ]] &&
+        aictl undo && [[ $(sysctl -n vm.swappiness) == "$before" ]]
+}
+check "kernel setting changes and undoes" setting
+module() { aictl kernel module dummy load && [[ -d /sys/module/dummy ]] && aictl undo && [[ ! -d /sys/module/dummy ]]; }
+check "kernel driver loads and undoes" module
+check "devices and drivers" bash -c "aictl device-list | grep -q 'Kernel driver in use'"
+service() {
+    aictl service create zt 'echo ran > /run/zt-ran; sleep 600' && aictl wait-for file /run/zt-ran --timeout 20 | has true &&
+        systemctl is-active zt && aictl undo && ! systemctl is-active zt && [[ ! -e /etc/systemd/system/zt.service ]]
+}
+check "service is created and undone" service
+firewall() {
+    aictl network firewall 8099/tcp open && firewall-cmd --list-ports | has 8099/tcp &&
+        aictl undo && ! firewall-cmd --list-ports | has 8099/tcp
+}
+check "firewall opens and undoes" firewall
+user() { aictl user add zorvakuser --password zt-only-for-this-vm --admin && id zorvakuser | has wheel && aictl undo && ! id zorvakuser; }
+check "user is added and undone" user
+restore() {
+    echo keep > /var/home/keep && aictl run 'rm /var/home/keep; echo x > /etc/zt' && aictl undo &&
+        [[ $(< /var/home/keep) == keep && ! -e /etc/zt ]]
+}
+check "undo brings home folders and /etc back" restore
+disk() {
+    truncate -s 200M /var/tmp/d.img && local loop && loop=$(losetup --find --show /var/tmp/d.img) &&
+        aictl disk format "$loop" ext4 --label ZT && aictl disk mount "$loop" --folder /mnt/zt && findmnt /mnt/zt &&
+        aictl undo && ! findmnt /mnt/zt
+}
+check "disk is formatted, mounted and undone" disk
+check "system log" bash -c "aictl system log --service agentd.service | grep -q 'agentd is ready'"
+package() { aictl package install ncdu && ncdu --version; }
+check "system package works without a restart" package
+stop() {
+    aictl job start 'exec sleep 7777' && aictl stop && sleep 1 && ! pgrep -f '^sleep 7777' &&
+        ! aictl run true && aictl resume && aictl run true
+}
+check "stop ends agent work and resume allows it again" stop
+mcp() {
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
+        '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |
+        (cat; sleep 5) | timeout 20 agentd-mcp | grep -q '"overview"'
+}
+check "MCP server answers" mcp
+
+# How much one call for many actions saves, before any AI model time.
+steps=$(jq -nc '[range(20) | {action: "file_read", args: {path: "/etc/os-release"}}]')
+start=$(milliseconds)
+for _ in {1..20}; do aictl file read /etc/os-release > /dev/null; done
+middle=$(milliseconds)
+aictl batch "$steps" > /dev/null
+echo "20 reads: one by one $((middle - start)) ms, in one batch $(($(milliseconds) - middle)) ms" > "$out/speed.txt"
+start=$(milliseconds)
+aictl run true
+echo "one command with a restore point: $(($(milliseconds) - start)) ms" >> "$out/speed.txt"
+
+# The desktop.
+useradd --create-home --groups wheel tester
+echo 'tester:zt-only-for-this-vm' | chpasswd
+mkdir -p /etc/sddm.conf.d /etc/plasmalogin.conf.d
+printf '[Autologin]\nUser=tester\nSession=plasma\n' |
+    tee /etc/sddm.conf.d/zz-test.conf /etc/plasmalogin.conf.d/zz-test.conf >> /etc/plasmalogin.conf
+systemctl restart display-manager.service
+check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
+sleep 15
+check "picture of the screen" aictl screen shot --output "$out/desktop.png"
+edit() {
+    aictl app open kwrite && aictl wait-for control "New File" --app-name kwrite --timeout 40 | has true &&
+        aictl screen press "New File" --app-name kwrite
+}
+check "a program opens and a button is pressed by name" edit
+aictl screen tree --app-name kwrite > "$out/kwrite-tree.txt" 2>&1
+check "typing" aictl screen type "ZorvakOS can type"
+sleep 2
+aictl screen shot --output "$out/kwrite.png" > /dev/null 2>&1
+
+# A real Windows program; the first start downloads Proton.
+cp "$out/hello.exe" /var/home/tester/hello.exe
+chown tester: /var/home/tester/hello.exe
+exe() {
+    aictl exe run /var/home/tester/hello.exe &&
+        aictl wait-for file /var/home/tester/.local/share/agentd/prefixes/default/drive_c/zorvak.txt --timeout 600 | has true
+}
+check "a Windows .exe runs" exe
+sleep 5
+aictl screen shot --output "$out/exe.png" > /dev/null 2>&1
+cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
+aictl log --count 200 > "$out/actions.txt" 2>&1
+journalctl -b --no-pager > "$out/journal.txt"
+echo finished >> "$results"

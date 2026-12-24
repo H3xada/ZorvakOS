@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "zorvakos": { "command": "/usr/bin/agentd-mcp", "env": { "AGENTD_AGENT": "gemini" } }
+  }
+}

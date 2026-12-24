@@ -1,0 +1,74 @@
+---
+name: Boot test
+
+on:
+  workflow_run:
+    workflows: ["Build container image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/h3xada/zorvakos:latest # output of build.yml, keep in sync
+  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8" # same as build-disk.yml
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    name: Start the system in a virtual machine
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the virtual machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 ovmf qemu-system-x86
+          sudo chmod 0666 /dev/kvm
+
+      - name: Log in to the image registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+
+      - name: Build a disk image
+        id: disk
+        uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
+        with:
+          builder-image: ${{ env.BIB_IMAGE }}
+          config-file: ./tests/boot/disk.toml
+          image: ${{ env.IMAGE }}
+          types: qcow2
+          additional-args: --use-librepo=True --rootfs btrfs
+
+      - name: Start it and use it
+        env:
+          OUTPUT: ${{ steps.disk.outputs.output-directory }}
+        run: |
+          sudo chown -R "$USER" "$OUTPUT"
+          sudo podman rmi --all --force > /dev/null
+          tests/boot/run.sh "$(find "$OUTPUT" -name '*.qcow2' -print -quit)" "$PWD/boot-output"
+
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: boot-test
+          path: boot-output
+          if-no-files-found: ignore
+          retention-days: 7

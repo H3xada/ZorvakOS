@@ -83,7 +83,9 @@ def test_file_read_handles_ranges_and_binary(call, home):
 def test_file_search_by_name_and_text(call, home):
     (home / "one.txt").write_text("needle")
     (home / "two.txt").write_text("hay")
-    assert call("file_search", path=str(home), name="*.txt", contains="needle") == [f"{home}/one.txt"]
+    assert call("file_search", path=str(home), name="*.txt", contains="needle") == [f"{home}/one.txt:1:needle"]
+    assert call("file_search", path=str(home), name="t*.txt") == [f"{home}/two.txt"]
+    assert call("file_search", path=str(home), contains="absent") == []
 
 
 @pytest.mark.parametrize("path", ["/", "/etc/", "/var/home", "relative.txt"])

@@ -6,7 +6,8 @@ on:
 
 env:
   IMAGE: ghcr.io/h3xada/zorvakos:latest # output of build.yml, keep in sync
-  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
+  # Newer builders look for a "bazzite" package source and stop: osbuild/image-builder issue 2866.
+  BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8"
 
 concurrency:
   group: ${{ github.workflow }}

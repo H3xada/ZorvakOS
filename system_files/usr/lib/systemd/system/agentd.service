@@ -1,10 +1,22 @@
+# Part of early boot: agents have control before anyone signs in, before the
+# network and the desktop start, and also in rescue mode.
 [Unit]
 Description=Lets AI agents control this computer
-After=zorvak-home.service
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/agentd /var/home
+After=local-fs.target systemd-tmpfiles-setup.service zorvak-home.service
+Before=basic.target
+Conflicts=shutdown.target
+Before=shutdown.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/agentd/bin/agentd
-Restart=on-failure
+Restart=always
+RestartSec=1
+# When memory runs out, everything else goes first.
+OOMScoreAdjust=-900
+OOMPolicy=continue
 RuntimeDirectory=agentd
 RuntimeDirectoryMode=0755
 StateDirectory=agentd
@@ -12,7 +24,6 @@ StateDirectoryMode=0700
 # agentd keeps what agents start in a cgroup of its own, next to the one it runs in.
 Delegate=yes
 DelegateSubgroup=supervisor
-OOMPolicy=continue
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target

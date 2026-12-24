@@ -10,15 +10,25 @@ import re
 import sys
 from pathlib import Path
 
+from . import controls
+
 METHODS = {
-    "accessibility_tree", "find_ui_elements", "focus_window", "invoke_ui_action", "keyboard_key",
-    "keyboard_type", "keyboard_type_unicode", "list_windows", "mouse_click", "mouse_drag",
-    "mouse_scroll", "screenshot", "window_close",
+    "focus_window", "keyboard_key", "keyboard_type", "keyboard_type_unicode", "list_windows", "mouse_click",
+    "mouse_drag", "mouse_scroll", "screenshot",
 }  # fmt: skip
+
+CONTROLS = {
+    "tree": lambda engine, args: controls.tree(**args),
+    "find": lambda engine, args: controls.find(**args),
+    "press": lambda engine, args: controls.press(engine, **args),
+    "fill": lambda engine, args: controls.fill(engine, **args),
+}
 
 
 def handle(engine, request: dict) -> dict:
     method = request["method"]
+    if method in CONTROLS:
+        return {"answer": CONTROLS[method](engine, request["args"])}
     if method not in METHODS:
         raise ValueError(f"Unknown screen method: {method}")
     text = getattr(engine, method)(**request["args"])

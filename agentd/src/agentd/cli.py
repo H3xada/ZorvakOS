@@ -18,6 +18,14 @@ from .actions import all_actions
 from .client import AgentdError, call
 
 
+def _json(text: str):
+    return json.loads(sys.stdin.read() if text == "-" else text)
+
+
+# What an agent needs to be told to find the tools; the others read a file in /etc.
+CONNECT = {"claude": ["--mcp-config=/usr/share/zorvakos/mcp.json"]}
+
+
 def _add_arguments(parser: argparse.ArgumentParser, function) -> None:
     hints = typing.get_type_hints(function)
     for name, parameter in inspect.signature(function).parameters.items():
@@ -30,6 +38,8 @@ def _add_arguments(parser: argparse.ArgumentParser, function) -> None:
             parser.add_argument(flag, action="store_true")
         elif typing.get_origin(kind) is typing.Literal:
             parser.add_argument(flag, choices=typing.get_args(kind), default=parameter.default)
+        elif kind == list[dict]:
+            parser.add_argument(flag, type=_json, help="JSON, or - to read it from stdin")
         elif list[str] in typing.get_args(kind):
             # Everything after the action's own values belongs to the program it opens.
             parser.add_argument(name, nargs=argparse.REMAINDER)
@@ -45,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     for name, function in all_actions().items():
         area, _, verb = name.partition("_")
         summary = inspect.getdoc(function).splitlines()[0]
-        if verb and sum(n.startswith(f"{area}_") for n in names) > 1:
+        if name != "shell_run" and verb and sum(n.startswith(f"{area}_") for n in names) > 1:
             if area not in groups:
                 group = areas.add_parser(area, help=f"{area} actions")
                 groups[area] = group.add_subparsers(dest="verb", required=True, metavar="ACTION")
@@ -56,12 +66,23 @@ def build_parser() -> argparse.ArgumentParser:
         command.set_defaults(action=name)
         command.add_argument("--json", action="store_true", help="print the raw answer")
         _add_arguments(command, function)
+        if name == "shell_run":
+            command.set_defaults(max_output=0)  # a person or a script wants all of it
         if name == "screen_shot":
             command.add_argument("--output", default="screenshot.png", help="where to save the picture")
     agent = areas.add_parser("agent", help="Start an AI agent under the stop button")
     agent.add_argument("command", nargs=argparse.REMAINDER)
     agent.set_defaults(action="agent")
     return parser
+
+
+def _connected(command: list[str]) -> list[str]:
+    """Add the options that give an agent these tools, except to subcommands such as "claude mcp list"."""
+    program, *rest = command
+    if rest and not rest[0].startswith("-") and " " not in rest[0]:
+        return command
+    options = CONNECT.get(Path(program).name, [])
+    return [program, *[o for o in options if Path(o.partition("=")[2]).exists()], *rest]
 
 
 def _start_agent(command: list[str]) -> int:
@@ -73,7 +94,7 @@ def _start_agent(command: list[str]) -> int:
     call("adopt", {}, agent="", via="cli")
     os.environ.setdefault("AGENTD_AGENT", Path(command[0]).name)
     try:
-        os.execvp(command[0], command)
+        os.execvp(command[0], _connected(command))
     except FileNotFoundError:
         print(f"aictl: {command[0]} was not found", file=sys.stderr)
         return 127

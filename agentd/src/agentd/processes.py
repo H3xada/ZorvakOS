@@ -15,8 +15,6 @@ from pathlib import Path
 
 from .config import Config
 
-MAX_OUTPUT = 200_000
-
 
 class Stopped(RuntimeError):
     def __init__(self):
@@ -74,9 +72,11 @@ class Processes:
         if self.has_cgroup:
             # The shell joins the cgroup before it becomes the command, so
             # nothing the command starts can be missed. The file is opened as
-            # root here, because the command may run as someone else.
+            # root here, because the command may run as someone else. agentd's
+            # protection from running out of memory is not for its children.
             join = os.open(self.group / "cgroup.procs", os.O_WRONLY)
-            command = ["/bin/bash", "-c", f'echo 0 >&{join}; exec {join}>&-; exec "$@"', "sh", *command]
+            script = f'echo 0 >&{join}; exec {join}>&-; echo 0 > /proc/self/oom_score_adj; exec "$@"'
+            command = ["/bin/bash", "-c", script, "sh", *command]
             popen["pass_fds"] = (*popen.get("pass_fds", ()), join)
         try:
             # Hold the lock so a stop cannot fall between the check and the start.
@@ -109,7 +109,7 @@ class Processes:
             out, err = child.communicate(stdin.encode() if stdin is not None else None, timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            self._kill(child)
+            self.end(child)
             try:
                 out, err = child.communicate(timeout=2)
             except subprocess.TimeoutExpired as late:  # a detached child holds the pipes
@@ -118,13 +118,13 @@ class Processes:
             raise Stopped
         return {
             "exit_code": child.returncode,
-            "stdout": _text(out),
-            "stderr": _text(err),
+            "stdout": out.decode("utf-8", "replace"),
+            "stderr": err.decode("utf-8", "replace"),
             "timed_out": timed_out,
         }
 
     @staticmethod
-    def _kill(child: subprocess.Popen) -> None:
+    def end(child: subprocess.Popen) -> None:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(child.pid, signal.SIGKILL)
 
@@ -135,25 +135,8 @@ class Processes:
         if self.has_cgroup:
             (self.group / "cgroup.kill").write_text("1")
         for child in children:
-            self._kill(child)
+            self.end(child)
 
     def resume(self) -> None:
         self._flag.unlink(missing_ok=True)
 
-
-def _text(data: bytes) -> str:
-    text = data.decode("utf-8", "replace")
-    if len(text) <= MAX_OUTPUT:
-        return text
-    half = MAX_OUTPUT // 2
-    return f"{text[:half]}\n... {len(text) - 2 * half} characters left out ...\n{text[-half:]}"
-
-
-def cgroup_of(pid: int) -> Path | None:
-    try:
-        for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines():
-            if line.startswith("0::"):
-                return Path("/sys/fs/cgroup") / line[3:].lstrip("/")
-    except OSError:
-        pass
-    return None

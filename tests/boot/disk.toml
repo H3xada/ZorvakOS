@@ -1,0 +1,6 @@
+[customizations.kernel]
+append = "console=tty0 console=ttyS0"
+
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "40 GiB"

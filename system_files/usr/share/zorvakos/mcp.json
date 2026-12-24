@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "zorvakos": { "type": "stdio", "command": "/usr/bin/agentd-mcp", "args": [], "env": { "AGENTD_AGENT": "claude" } }
+  }
+}

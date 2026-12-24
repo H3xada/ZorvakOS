@@ -5,9 +5,13 @@ import inspect
 import json
 import logging
 import os
+import shutil
 import socket
 import socketserver
 import struct
+import subprocess
+import threading
+from pathlib import Path
 
 from .actions import ALWAYS_ALLOWED, OWNER_ACTIONS, Actions, all_actions
 from .config import Config
@@ -24,20 +28,21 @@ class Service:
         self.journal = Journal(config.state)
         self.processes = Processes(config)
         self.actions = Actions(config, self.journal, self.processes)
+        self.actions._run_step = self._run
         self._known = all_actions()
 
     def handle(self, request: dict, pid: int, uid: int) -> dict:
         if request["action"] == "adopt":
             return self._adopt(pid)
-        action, args = request["action"], request.get("args", {})
+        caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
+        return self._run(request["action"], request.get("args", {}), caller)
+
+    def _run(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
-        self.journal.write(
-            action_id, "start", action=action, args=args,
-            agent=request.get("agent", ""), via=request.get("via", ""), pid=pid, uid=uid,
-        )  # fmt: skip
+        self.journal.write(action_id, "start", action=action, args=args, **caller)
         try:
-            self._check(action, args, request.get("via", ""), pid)
-            self.actions._current.id = action_id
+            self._check(action, args, caller["via"], caller["pid"])
+            self.actions._current.id, self.actions._current.caller = action_id, caller
             result = getattr(self.actions, action)(**args)
         except Exception as error:
             message = str(error) or type(error).__name__
@@ -65,9 +70,21 @@ class Service:
             if self.processes.stopped:
                 raise Stopped
             self.processes.adopt(pid)
+            self._stay_awake(pid)
         except Exception as error:
             return {"ok": False, "error": str(error)}
         return {"ok": True, "result": None}
+
+    @staticmethod
+    def _stay_awake(pid: int) -> None:
+        """Keep the computer from going to sleep for as long as an agent works."""
+        if shutil.which("systemd-inhibit") and Path("/run/systemd/system").is_dir():
+            hold = subprocess.Popen(
+                ["systemd-inhibit", "--what=sleep:idle", "--who=ZorvakOS", "--why=An AI agent is working",
+                 "tail", f"--pid={pid}", "-f", "/dev/null"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )  # fmt: skip
+            threading.Thread(target=hold.wait, daemon=True).start()
 
 
 class _Handler(socketserver.StreamRequestHandler):

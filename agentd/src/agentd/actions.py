@@ -2,7 +2,9 @@
 
 Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
-offer the same things.
+offer the same things. This file holds files, programs, the screen, settings and
+the owner's controls; machine.py holds the layers under the desktop, and work.py
+what makes agents need fewer steps.
 """
 
 import base64
@@ -10,20 +12,16 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import time
 from pathlib import Path
 from typing import Literal
 
-from .config import Config
+from .base import ActionError, system
 from .desktop import find_desktop
-from .journal import Journal
-from .processes import Processes
+from .machine import MachineActions
 from .screen import Screen
-from .undo import UndoStore
+from .work import WorkActions
 
-# Copying one of these to make it undoable would copy most of the disk.
-TOO_BROAD = {"/", "/boot", "/etc", "/home", "/ostree", "/sysroot", "/usr", "/var", "/var/home"}
 PREFIXES = ".local/share/agentd/prefixes"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
@@ -32,64 +30,10 @@ OWNER_ACTIONS = {"undo", "restore", "resume"}
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
-class ActionError(RuntimeError):
-    pass
-
-
-def _system(*command: str, timeout: float = 1800) -> str:
-    """Run a system tool to its end; a stop does not cut it off halfway."""
-    result = subprocess.run(
-        command, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip()
-        raise ActionError(f"{command[0]} failed ({result.returncode}): {detail}")
-    return result.stdout.strip()
-
-
-class Actions:
-    def __init__(self, config: Config, journal: Journal, processes: Processes):
-        self._config = config
-        self._journal = journal
-        self._processes = processes
-        self._undo = UndoStore(config)
-        self._screen = Screen(processes)
-        self._current = threading.local()
-
-    # Internal helpers
-
-    @property
-    def _id(self) -> int:
-        """The log number of the action this thread is carrying out."""
-        return self._current.id
-
-    def _checkpoint(self, label: str) -> None:
-        self._undo.checkpoint(self._id, label)
-
-    def _path(self, path: str) -> Path:
-        if path == "~" or path.startswith("~/"):
-            path = str(find_desktop().home) + path[1:]
-        if not path.startswith("/"):
-            raise ActionError(f"Use a full path that starts with / or ~/, not {path!r}")
-        return Path(os.path.normpath(path))
-
-    def _changeable(self, path: str) -> Path:
-        target = self._path(path)
-        if str(target) in TOO_BROAD:
-            raise ActionError(f"{target} is too broad for a file action; use shell_run")
-        return target
-
-    @staticmethod
-    def _make_parents(path: Path) -> None:
-        """Create missing folders, owned like the folder they are created in."""
-        missing = []
-        while not path.exists():
-            missing.append(path)
-            path = path.parent
-        owner = path.stat()
-        for folder in reversed(missing):
-            folder.mkdir()
-            os.chown(folder, owner.st_uid, owner.st_gid)
+class Actions(MachineActions, WorkActions):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._screen = Screen(self._processes)
 
     def _open_in_desktop(self, command: list[str], env: dict | None = None) -> dict:
         desktop = find_desktop()
@@ -109,12 +53,19 @@ class Actions:
     # Shell
 
     def shell_run(self, command: str, user: str = "root", timeout: float = 120,
-                  cwd: str = "", stdin: str = "") -> dict:  # fmt: skip
-        """Run a shell command, as root unless another user is named. Creates a restore point first."""
+                  cwd: str = "", stdin: str = "", max_output: int = 20_000) -> dict:  # fmt: skip
+        """Run a shell command, as root unless another user is named. Creates a restore point first.
+
+        A script here can use aictl for every other action. Output longer than
+        max_output characters is shortened, and all of it is kept in a file.
+        """
         self._checkpoint(command)
-        return self._processes.run(
+        result = self._processes.run(
             ["/bin/bash", "-c", command], user=user, timeout=timeout, cwd=cwd or None, stdin=stdin or None
         )
+        for stream in ("stdout", "stderr"):
+            result[stream] = self._short(result[stream], max_output, stream)
+        return result
 
     # Files
 
@@ -133,7 +84,7 @@ class Actions:
     def file_write(self, path: str, content: str, append: bool = False) -> dict:
         """Write text to a file, creating it and its folders when missing. Can be undone."""
         target = self._changeable(path)
-        self._undo.save_paths(self._id, f"write {target}", [target])
+        self._keep(f"write {target}", [target])
         is_new = not target.exists()
         self._make_parents(target.parent)
         with open(target, "a" if append else "w", encoding="utf-8", newline="") as f:
@@ -142,6 +93,22 @@ class Actions:
             owner = target.parent.stat()
             os.chown(target, owner.st_uid, owner.st_gid)
         return {"path": str(target), "size": target.stat().st_size}
+
+    def file_edit(self, path: str, old: str, new: str, every: bool = False) -> dict:
+        """Replace exact text in a file without sending the rest of it. Can be undone.
+
+        The old text must appear once, unless every is true.
+        """
+        target = self._changeable(path)
+        with open(target, encoding="utf-8", newline="") as f:
+            text = f.read()
+        count = text.count(old) if old else 0
+        if count == 0 or (count > 1 and not every):
+            raise ActionError(f"The old text appears {count} times in {target}")
+        self._keep(f"edit {target}", [target])
+        with open(target, "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace(old, new))
+        return {"path": str(target), "replaced": count}
 
     def file_list(self, path: str) -> list[dict]:
         """List what is in a folder."""
@@ -154,18 +121,17 @@ class Actions:
         return entries
 
     def file_search(self, path: str, name: str = "*", contains: str = "", limit: int = 200) -> list[str]:
-        """Find files under a folder by name pattern, and optionally by text inside them."""
-        found = []
-        for folder, folders, files in os.walk(self._path(path)):
-            folders[:] = [f for f in folders if f != ".agentd-snapshots"]
-            for file in files:
-                item = Path(folder, file)
-                if not item.match(name) or (contains and not _file_contains(item, contains)):
-                    continue
-                found.append(str(item))
-                if len(found) >= limit:
-                    return found
-        return found
+        """Find files under a folder by name pattern, or the lines in them that contain some text."""
+        command = ["rg", "--hidden", "--no-ignore", "--no-messages", "--glob", name, "--glob", "!.agentd-snapshots"]
+        if contains:
+            command += ["--line-number", "--no-heading", "--with-filename", "--max-columns=300", "--fixed-strings"]
+            command += ["--regexp", contains]
+        else:
+            command += ["--files"]
+        found = self._processes.run([*command, "--", str(self._path(path))])
+        if found["exit_code"] not in (0, 1, 2):  # 1 is nothing found, 2 is some unreadable files
+            raise ActionError(found["stderr"].strip() or "The search failed")
+        return sorted(found["stdout"].splitlines()[: limit * 50])[:limit]
 
     def file_move(self, source: str, target: str) -> dict:
         """Move or rename a file or folder. Can be undone."""
@@ -173,7 +139,7 @@ class Actions:
         old.lstat()
         if new.exists():
             raise ActionError(f"{new} already exists")
-        self._undo.save_paths(self._id, f"move {old} to {new}", [old, new])
+        self._keep(f"move {old} to {new}", [old, new])
         self._make_parents(new.parent)
         shutil.move(old, new)
         return {"path": str(new)}
@@ -182,7 +148,7 @@ class Actions:
         """Delete a file or folder. Can be undone."""
         target = self._changeable(path)
         target.lstat()
-        self._undo.save_paths(self._id, f"delete {target}", [target])
+        self._keep(f"delete {target}", [target])
         if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target)
         else:
@@ -194,21 +160,21 @@ class Actions:
     def app_search(self, query: str) -> str:
         """Search Flathub for programs; the answer has the ids that app_install needs."""
         self._add_flathub()
-        return _system("flatpak", "search", "--columns=application,name,description", query)
+        return system("flatpak", "search", "--columns=application,name,description", query)
 
     def app_install(self, app_id: str) -> str:
         """Install a program from Flathub by id, such as org.mozilla.firefox. Can be undone."""
         self._add_flathub()
         if app_id in self._installed():
             return f"{app_id} is already installed"
-        _system("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", "--", app_id)
-        self._undo.save_reverse(self._id, f"install {app_id}", "app_remove", {"app_id": app_id})
+        system("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", "--", app_id)
+        self._reversible(f"install {app_id}", "app_remove", app_id=app_id)
         return f"Installed {app_id}"
 
     def app_remove(self, app_id: str) -> str:
         """Remove an installed program but keep its data. Can be undone."""
-        _system("flatpak", "uninstall", "--system", "-y", "--noninteractive", "--", app_id)
-        self._undo.save_reverse(self._id, f"remove {app_id}", "app_install", {"app_id": app_id})
+        system("flatpak", "uninstall", "--system", "-y", "--noninteractive", "--", app_id)
+        self._reversible(f"remove {app_id}", "app_install", app_id=app_id)
         return f"Removed {app_id}"
 
     def app_list(self) -> list[str]:
@@ -224,11 +190,11 @@ class Actions:
     def _installed() -> list[str]:
         if not shutil.which("flatpak"):
             return []
-        return _system("flatpak", "list", "--app", "--columns=application").splitlines()
+        return system("flatpak", "list", "--app", "--columns=application").splitlines()
 
     @staticmethod
     def _add_flathub() -> None:
-        _system("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB)
+        system("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB)
 
     # Windows programs
 
@@ -266,7 +232,7 @@ class Actions:
         folder = self._prefix(prefix)
         if not folder.is_dir():
             raise ActionError(f"There is no Windows folder named {prefix}")
-        self._undo.save_paths(self._id, f"reset {prefix}", [folder])
+        self._keep(f"reset {prefix}", [folder])
         shutil.rmtree(folder)
         return f"Deleted {prefix}"
 
@@ -284,13 +250,24 @@ class Actions:
         """Bring a program's window to the front."""
         return self._screen.call("focus_window", app_name=app_name)["text"]
 
-    def screen_find(self, query: str, app_name: str = "") -> str:
-        """Find buttons, fields and other controls by name, with their positions."""
-        return self._screen.call("find_ui_elements", query=query, app_name=app_name)["text"]
+    def screen_find(self, query: str, app_name: str = "") -> list[str]:
+        """Find buttons, fields and other controls on the screen by name, with their click positions."""
+        return self._screen.call("find", query=query, app_name=app_name)["answer"]
 
-    def screen_tree(self, app_name: str = "", max_depth: int = 15) -> str:
-        """Read the controls of open programs as a tree of names, kinds and positions."""
-        return self._screen.call("accessibility_tree", app_name=app_name, max_depth=max_depth)["text"]
+    def screen_tree(self, app_name: str = "") -> str:
+        """Read what is on the screen: the name, kind and click position of everything in open programs."""
+        return self._screen.call("tree", app_name=app_name)["answer"]
+
+    def screen_press(self, name: str, app_name: str = "") -> dict:
+        """Press a button, menu item or link by its name, and see what changed on the screen.
+
+        An item in a closed menu can be pressed without opening the menu.
+        """
+        return self._screen.call("press", name=name, app_name=app_name)["answer"]
+
+    def screen_fill(self, name: str, text: str, app_name: str = "", submit: bool = False) -> dict:
+        """Replace the text in a field, found by its name, and see what changed. Submit presses Return after."""
+        return self._screen.call("fill", name=name, text=text, app_name=app_name, submit=submit)["answer"]
 
     def screen_click(self, x: int, y: int, button: Literal["left", "right", "middle"] = "left",
                      double: bool = False) -> str:  # fmt: skip
@@ -323,7 +300,7 @@ class Actions:
     def setting_set(self, file: str, group: str, key: str, value: str) -> str:
         """Change a KDE setting. Some programs only notice after a restart. Can be undone."""
         path = Path(file) if file.startswith("/") else find_desktop().home / ".config" / file
-        self._undo.save_paths(self._id, f"set {file} {key}", [path])
+        self._keep(f"set {file} {key}", [path])
         self._as_desktop_user(
             "kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, "--", value
         )
@@ -338,7 +315,7 @@ class Actions:
 
     def service_list(self) -> str:
         """List system services and their state."""
-        return _system("systemctl", "list-units", "--type=service", "--all", "--no-pager", "--plain",
+        return system("systemctl", "list-units", "--type=service", "--all", "--no-pager", "--plain",
                        "--no-legend")  # fmt: skip
 
     def service_control(self, name: str,
@@ -346,16 +323,14 @@ class Actions:
         """Start, stop, restart, enable or disable a system service. All but restart can be undone."""
         reverse = {"start": "stop", "stop": "start", "enable": "disable", "disable": "enable"}.get(operation)
         before = _service_state(name, operation)
-        _system("systemctl", operation, "--", name)
+        system("systemctl", operation, "--", name)
         if reverse and _service_state(name, operation) != before:
-            self._undo.save_reverse(
-                self._id, f"{operation} {name}", "service_control", {"name": name, "operation": reverse}
-            )
+            self._reversible(f"{operation} {name}", "service_control", name=name, operation=reverse)
         return f"{operation} {name}: done"
 
     def network_status(self) -> str:
         """Show network devices, connections and addresses."""
-        return _system("nmcli", "--colors", "no")
+        return system("nmcli", "--colors", "no")
 
     def network_wifi_connect(self, name: str, password: str = "") -> str:
         """Join a Wi-Fi network."""
@@ -381,15 +356,16 @@ class Actions:
 
     def system_update(self) -> str:
         """Download the newest system version. It takes effect after a restart."""
-        return _system("bootc", "upgrade")
+        # bootc refuses once a package was added to the system; rpm-ostree handles both.
+        return system("rpm-ostree", "upgrade")
 
     def system_rollback(self) -> str:
         """Go back to the previous system version. It takes effect after a restart."""
-        return _system("bootc", "rollback")
+        return system("rpm-ostree", "rollback")
 
     def system_power(self, operation: Literal["reboot", "poweroff"]) -> str:
         """Restart the computer or turn it off."""
-        return _system("systemctl", operation)
+        return system("systemctl", operation)
 
     # Owner controls
 
@@ -433,23 +409,19 @@ class Actions:
 
     def _put_back(self, record: dict) -> None:
         if record["kind"] == "reverse":
-            self._reverse(record["action"], record["args"])
+            self._current.reversing = True
+            try:
+                getattr(self, record["action"])(**record["args"])
+            finally:
+                self._current.reversing = False
             return
-        self._undo.restore(record)
-        if record["kind"] == "checkpoint" and Path("/run/systemd/system").is_dir():
+        covered = self._undo.restore(record)
+        units_changed = any(path.startswith("/etc/systemd/") for path in covered)
+        if (record["kind"] == "checkpoint" or units_changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
                 if shutil.which(command[0]):
                     subprocess.run(command, capture_output=True)
-
-    @staticmethod
-    def _reverse(action: str, args: dict) -> None:
-        if action == "app_remove":
-            _system("flatpak", "uninstall", "--system", "-y", "--noninteractive", "--", args["app_id"])
-        elif action == "app_install":
-            _system("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", "--", args["app_id"])
-        else:
-            _system("systemctl", args["operation"], "--", args["name"])
 
     def stop(self) -> str:
         """Stop every agent and everything they started, until the owner resumes."""
@@ -467,13 +439,11 @@ def _service_state(name: str, operation: str) -> str:
     return subprocess.run(["systemctl", question, "--", name], capture_output=True, text=True).stdout.strip()
 
 
-def _file_contains(path: Path, text: str) -> bool:
-    try:
-        return path.stat().st_size < 10_000_000 and text.encode() in path.read_bytes()
-    except OSError:
-        return False
-
-
 def all_actions() -> dict[str, object]:
-    """Every action by name, in the order they are written above."""
-    return {n: f for n, f in vars(Actions).items() if callable(f) and not n.startswith("_")}
+    """Every action by name, grouped the way they are written."""
+    return {
+        name: function
+        for group in (Actions, MachineActions, WorkActions)
+        for name, function in vars(group).items()
+        if callable(function) and not name.startswith("_")
+    }

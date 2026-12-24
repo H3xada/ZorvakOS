@@ -1,0 +1,3 @@
+[mcp_servers.zorvakos]
+command = "/usr/bin/agentd-mcp"
+env = { AGENTD_AGENT = "codex" }

@@ -1,0 +1,104 @@
+"""What every group of actions shares: paths, restore points and system tools."""
+
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+from .config import Config
+from .desktop import find_desktop
+from .journal import Journal
+from .processes import Processes
+from .undo import UndoStore
+
+# Copying one of these to make it undoable would copy most of the disk.
+TOO_BROAD = {"/", "/boot", "/etc", "/home", "/ostree", "/sysroot", "/usr", "/var", "/var/home"}
+KEEP_OUTPUTS = 100
+
+
+class ActionError(RuntimeError):
+    pass
+
+
+def system(*command: str, timeout: float = 1800, stdin: str | None = None) -> str:
+    """Run a system tool to its end; a stop does not cut it off halfway."""
+    options = {"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, **options)
+    except FileNotFoundError:
+        raise ActionError(f"This system has no {command[0]}") from None
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise ActionError(f"{command[0]} failed ({result.returncode}): {detail}")
+    return result.stdout.strip()
+
+
+class Base:
+    def __init__(self, config: Config, journal: Journal, processes: Processes):
+        self._config = config
+        self._journal = journal
+        self._processes = processes
+        self._undo = UndoStore(config)
+        self._current = threading.local()
+
+    @property
+    def _id(self) -> int:
+        """The log number of the action this thread is carrying out."""
+        return self._current.id
+
+    # While an undo runs an action backwards, that action records nothing itself.
+
+    @property
+    def _reversing(self) -> bool:
+        return getattr(self._current, "reversing", False)
+
+    def _checkpoint(self, label: str) -> None:
+        if not self._reversing:
+            self._undo.checkpoint(self._id, label)
+
+    def _keep(self, label: str, paths: list[Path]) -> None:
+        if not self._reversing:
+            self._undo.save_paths(self._id, label, paths)
+
+    def _reversible(self, label: str, action: str, **args) -> None:
+        if not self._reversing:
+            self._undo.save_reverse(self._id, label, action, args)
+
+    def _path(self, path: str) -> Path:
+        if path == "~" or path.startswith("~/"):
+            path = str(find_desktop().home) + path[1:]
+        if not path.startswith("/"):
+            raise ActionError(f"Use a full path that starts with / or ~/, not {path!r}")
+        return Path(os.path.normpath(path))
+
+    def _changeable(self, path: str) -> Path:
+        target = self._path(path)
+        if str(target) in TOO_BROAD:
+            raise ActionError(f"{target} is too broad for a file action; use shell_run")
+        return target
+
+    @staticmethod
+    def _make_parents(path: Path) -> None:
+        """Create missing folders, owned like the folder they are created in."""
+        missing = []
+        while not path.exists():
+            missing.append(path)
+            path = path.parent
+        owner = path.stat()
+        for folder in reversed(missing):
+            folder.mkdir()
+            os.chown(folder, owner.st_uid, owner.st_gid)
+
+    def _short(self, text: str, limit: int, name: str) -> str:
+        """Cut the middle out of a long text and keep all of it in a file."""
+        if limit <= 0 or len(text) <= limit:
+            return text
+        folder = self._config.state / "output"
+        folder.mkdir(exist_ok=True, mode=0o700)
+        file = folder / f"{self._id}-{name}.txt"
+        file.write_text(text, encoding="utf-8")
+        for old in sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)[:-KEEP_OUTPUTS]:
+            old.unlink(missing_ok=True)
+        half = limit // 2
+        return (f"{text[:half]}\n... {len(text) - 2 * half} characters left out; all of it is in "
+                f"{file} ...\n{text[-half:]}")  # fmt: skip
