@@ -4,6 +4,11 @@ contents = """
 bootc switch --mutate-in-place --transport registry ghcr.io/h3xada/zorvakos:latest
 %end
 
+# Installed in text mode, the installer would leave out the login screen.
+%post
+systemctl set-default graphical.target
+%end
+
 # With Secure Boot on, the computer only starts this system once the key its
 # kernel is signed with has been accepted. The next start asks for that.
 %post
