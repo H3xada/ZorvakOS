@@ -189,6 +189,9 @@ load() {
     used=$(($(awk '/^usage_usec/ {print $2}' "$group/cpu.stat") - used))
     echo "$1: $((used / 200000))% of one processor core, $(($(< "$group/memory.current") / 1048576)) MB with files, $(awk '/^anon / {print int($2 / 1048576)}' "$group/memory.stat") MB without"
 }
+# The desktop, the browser, the files app and a Windows program are open now.
+{ free -m; ps -eo rss,comm --sort=-rss | awk 'NR > 1 {used[$2] += $1} END {for (name in used) print int(used[name] / 1024) " MB " name}' |
+    sort -rn | head -n 25; } > "$out/memory.txt"
 # shellcheck disable=SC2009
 ps -eo pid,rss,cputimes,args --sort=-rss | grep -E "agentd|look.exe" | cut -c1-160 > "$out/processes.txt"
 load "after work" > "$out/load.txt"

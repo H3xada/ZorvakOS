@@ -115,6 +115,8 @@ want to keep somewhere else first.
 2. Restart with the drive plugged in and open the computer's start menu (often F12, F9, F8 or Esc) to
    start from it. If it refuses, turn off Secure Boot in the computer's firmware settings.
 3. Choose the disk to install on and make your account.
+4. With Secure Boot on, a blue screen appears at the first start: choose **Enroll MOK**, **Continue**, **Yes**
+   and type the password `universalblue`. It is the key that Bazzite's kernel is signed with.
 
 **From Bazzite.** Install the KDE edition of Bazzite, then run one of these and restart:
 
