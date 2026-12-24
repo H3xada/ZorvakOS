@@ -128,6 +128,7 @@ systemctl enable agentd.service zorvak-home.service
 sed -i \
     -e 's|^NAME=.*|NAME="ZorvakOS"|' \
     -e 's|^PRETTY_NAME=.*|PRETTY_NAME="ZorvakOS (based on Bazzite)"|' \
+    -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="zorvakos"|' \
     /usr/lib/os-release
 grep -q '^NAME="ZorvakOS"' /usr/lib/os-release
 

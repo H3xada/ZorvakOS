@@ -45,7 +45,7 @@ sys.path.insert(0, {tests!r})
 from test_store import shortcut
 drive = pathlib.Path(os.environ["WINEPREFIX"], "drive_c")
 (drive / "windows").mkdir(parents=True, exist_ok=True)
-if sys.argv[1:] != [""]:
+if sys.argv[1:] != ["wineboot"]:
     if "/S" not in sys.argv: sys.exit("it asked a question")
     program = drive / "Program Files/Tool/Tool.exe"; program.parent.mkdir(parents=True); program.write_text("MZ")
     menu = drive / "ProgramData/Microsoft/Windows/Start Menu/Programs"; menu.mkdir(parents=True)
