@@ -1,0 +1,49 @@
+# The ZorvakOS programs
+
+Programs that people and agents use at the same time.
+
+## Browser
+
+A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,
+and agents control it from the inside: `browser_read` gives a page as short text with a number on
+everything that can be used, also inside frames; `browser_press` and `browser_fill` use a name or that number and answer with what changed on the page.
+Agents also hear about script errors, failed loads, downloads and questions a page asks, can read what
+the page asked the network for, run scripts in it, and send any command of the
+[Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
+
+The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
+
+## Files
+
+KDE's file manager [Dolphin](https://apps.kde.org/dolphin), unchanged, with a plugin of ours in it
+(`files/`) through which agents control it. People use it as they know it, and see what an agent does in it.
+
+- `files_read` gives the folder that is open as data: its files in the order on the screen, what is
+  selected, tabs, view settings, messages and dialogs. `files_open`, `files_select`, `files_filter` and
+  `files_tab` move around in it.
+- `files_command` runs everything in its menus by name, also what depends on the selected files, such as
+  extracting an archive or opening them with a program. `files_commands` lists it, and `files_answer`
+  answers dialogs.
+- `files_change` copies, moves, renames and trashes many files at once, with progress on the desktop. It
+  also reaches phones, network folders and the trash. Both Ctrl+Z and `aictl undo` take it back.
+
+Like the browser's, its control channel is a socket that only your own account and root can open. The
+plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
+update of Dolphin that does not fit stops the build instead of reaching anyone.
+
+## Terminal and editor
+
+Agents and people work in the same terminal and the same open file, at the same time.
+
+- **The terminal** is [kitty](https://sw.kovidgoyal.net/kitty/) (Ctrl+Alt+T). `shell_session` with
+  `on_screen` opens a terminal that the person sees too, and also works in those the person opened;
+  `shell_list` names them. The agent gets exactly what a command printed and its exit code, and hears when
+  a command fails. What the person had begun to type is taken off the line first; Ctrl+Y brings it back.
+- **The editor** is [Kate](https://kate-editor.org), with a small plugin of our own (`editor/`).
+  `editor_read` gives the text as it is now, unsaved changes, cursor and marked text included.
+  `editor_edit` changes it while the person goes on typing, and Ctrl+Z undoes it. `editor_open` can point
+  at lines.
+
+Only your own account and root can open the sockets of both. What is printed in a terminal cannot
+control it. Stopping agents ends a command that an agent runs in a terminal on the screen, and closes that
+terminal, but not the others.

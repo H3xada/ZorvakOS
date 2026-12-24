@@ -1,204 +1,116 @@
-# ZorvakOS
+<h1 align="center">ZorvakOS</h1>
 
-A Linux system made for AI agents. Agent control is part of the system itself: it starts early in boot,
-before anyone signs in, has root rights, and reaches every layer, from the kernel to the buttons of an
-open program. The system is built on [Bazzite](https://bazzite.gg), which also runs many Windows programs.
-The owner can stop agents, undo what they did, and read a log of every action.
+<p align="center">
+  <b>A Linux system where AI agents can use the whole computer, and you can stop them or undo what they did.</b>
+</p>
 
-This is an early version. `tests/boot` starts the finished system in a virtual machine and uses it; the
-"Boot test" runs under [Actions](https://github.com/H3xada/ZorvakOS/actions) show what works. Joining
-Wi-Fi and running on a real computer are not tested yet.
+<p align="center">
+  <a href="#what-works-today">What works today</a> ·
+  <a href="#try-it">Try it</a> ·
+  <a href="#use-an-agent">Use an agent</a> ·
+  <a href="#learn-more">Learn more</a>
+</p>
 
-## What agents control
+<p align="center">
+  <img src="docs/images/desktop.png" width="840" alt="The black and red ZorvakOS desktop. A panel lists what the agent did, with an Undo button and a Kill all agents button.">
+</p>
 
-| Layer | Actions |
+<p align="center"><sub>The new desktop, called Shadow, in a test session. It is not in the published system yet.</sub></p>
+
+> [!WARNING]
+> ZorvakOS is an early test version. Don't install it on a computer you need.
+
+## What is it?
+
+On most computers, an AI agent looks at screenshots and guesses where to click. ZorvakOS is built so that an
+agent can work with the computer directly.
+
+- **Control of everything.** Files, programs, settings, network and the system itself, down to the kernel.
+- **The screen as text.** Agents read buttons, fields and messages without needing a screenshot, and press
+  them by name.
+- **You stay in charge.** One shortcut stops all agents. You can undo many of their actions, and every
+  action is logged.
+- **Linux and Windows programs.** It is based on [Bazzite](https://bazzite.gg), a Linux system that can also
+  run many Windows programs. Opening `.exe` files in ZorvakOS is still being fixed.
+
+It is free and open source, for anyone to use or change.
+
+## What it looks like
+
+| Lock screen | Files |
+| :---: | :---: |
+| <img src="docs/images/lock-screen.png" width="400" alt="Lock screen with a large clock, a password field and a link that stops all agents"> | <img src="docs/images/files.png" width="400" alt="Files app in black and red, showing folders and documents"> |
+| **Settings** | **Store** |
+| <img src="docs/images/settings.png" width="400" alt="Settings app open on the Look page, with colors and backgrounds"> | <img src="docs/images/store.png" width="400" alt="Store app listing Linux and Windows programs with Install buttons"> |
+
+These are real pictures from test sessions. The Shadow look and these apps, except Files, are **not in the published
+system yet**. What you get today is the standard KDE desktop.
+
+## What works today
+
+| Status | What |
 | --- | --- |
-| Boot and kernel | `boot`, `kernel`: boot arguments, kernel settings, load or block drivers |
-| System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
-| Network | `network`: Wi-Fi, addresses, firewall |
-| Files and commands | `file`, `run`, `shell`, `editor`, `job`, `process` |
-| Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
-| ZorvakOS programs | `browser`, `files` |
-| Windows programs | `exe` |
+| ✅ **Passed in a virtual machine** | Starting up, agent control of the system, reading and pressing buttons, typing, stop, and undo |
+| 🔧 **Failed, being fixed** | Windows programs, the ZorvakOS browser, and news about notifications and crashes |
+| 🧪 **Published, start-up test running** | The files app, and the fixes for everything in the line above |
+| 📦 **Built, not published yet** | The Shadow desktop, and the terminal, editor, settings and store apps |
+| ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
-`aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
+This comes from the [first full start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51640780028)
+on 24 December 2026: 21 checks passed and 13 failed, some of them because of mistakes in the test itself. Fixes
+are being tested now, and newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
-## Seeing without screenshots
+## Try it
 
-Agents do not need pictures to know what is on the screen or what just happened.
+**There is no installer ready to use yet.** The one on the releases page is an early build that can't open
+`.exe` programs, and it was never tested by installing it. To hear about the next one, press **Watch** at the top of this page, then **Custom** and
+**Releases**.
 
-- **The screen as text, always current.** `screen_tree` and the file `/run/agentd/screen.txt` give every
-  button, field and line of text with its position. Agents press and fill them by name.
-- **Linux programs and browsers** describe their controls themselves; the system switches that on for all
-  of them.
-- **Windows programs** do not, so a small program of our own (`windows/look.c`) runs beside them, inside
-  their own Windows folder, and reads their buttons, fields, lists, trees and tabs.
-- **Games and programs that draw everything themselves** are read from their pixels, on this computer, by
-  [RapidOCR](https://github.com/RapidAI/RapidOCR). Only the parts that changed are read again, and only
-  while an agent is working.
-- **News with every answer.** Each answer says what happened since the agent's last step: windows and
-  dialogs with their text, notifications, crashes, failed services, errors and finished jobs. The `events`
-  action and `/run/agentd/events.jsonl` have all of it, and `wait_for` can wait for one.
-- **Pictures when looks matter.** `screen_shot` takes the whole screen, one window or one spot, and
-  `screen_watch` several in a row to show movement.
-
-Text cannot describe 3D scenes, photos or icons without a name; that is what the pictures are for. Text
-read from pixels can have mistakes, and only Latin and Chinese writing is read. Members of the `wheel`
-group can read `screen.txt`, which holds whatever is on the screen; password fields are left out.
-
-## The ZorvakOS browser
-
-A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,
-and agents control it from the inside: `browser_read` gives a page as short text with a number on
-everything that can be used, also inside frames; `browser_press` and `browser_fill` use a name or that number and answer with what changed on the page.
-Agents also hear about script errors, failed loads, downloads and questions a page asks, can read what
-the page asked the network for, run scripts in it, and send any command of the
-[Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
-
-The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
-
-## The ZorvakOS terminal and editor
-
-Agents and people work in the same terminal and the same open file, at the same time.
-
-- **The terminal** is [kitty](https://sw.kovidgoyal.net/kitty/) (Ctrl+Alt+T). `shell_session` with
-  `on_screen` opens a terminal that the person sees too, and also works in those the person opened;
-  `shell_list` names them. The agent gets exactly what a command printed and its exit code, and hears when
-  a command fails. What the person had begun to type is taken off the line first; Ctrl+Y brings it back.
-- **The editor** is [Kate](https://kate-editor.org), with a small plugin of our own (`editor/`).
-  `editor_read` gives the text as it is now, unsaved changes, cursor and marked text included.
-  `editor_edit` changes it while the person goes on typing, and Ctrl+Z undoes it. `editor_open` can point
-  at lines.
-
-Only your own account and root can open the sockets of both. What is printed in a terminal cannot
-control it. Stopping agents ends a command that an agent runs in a terminal on the screen, and closes that
-terminal, but not the others.
-
-## The ZorvakOS files app
-
-KDE's file manager [Dolphin](https://apps.kde.org/dolphin), unchanged, with a plugin of ours in it
-(`files/`) through which agents control it. People use it as they know it, and see what an agent does in it.
-
-- `files_read` gives the folder that is open as data: its files in the order on the screen, what is
-  selected, tabs, view settings, messages and dialogs. `files_open`, `files_select`, `files_filter` and
-  `files_tab` move around in it.
-- `files_command` runs everything in its menus by name, also what depends on the selected files, such as
-  extracting an archive or opening them with a program. `files_commands` lists it, and `files_answer`
-  answers dialogs.
-- `files_change` copies, moves, renames and trashes many files at once, with progress on the desktop. It
-  also reaches phones, network folders and the trash. Both Ctrl+Z and `aictl undo` take it back.
-
-Like the browser's, its control channel is a socket that only your own account and root can open. The
-plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
-update of Dolphin that does not fit stops the build instead of reaching anyone.
-
-## What makes agents fast here
-
-An agent spends most of its time waiting for its AI model, once per step
-([OSWorld-Human](https://arxiv.org/abs/2506.16042v1)). So the system is built to need fewer steps and
-less reading:
-
-- **Many actions in one call.** `batch` runs a list of steps in order or side by side.
-- **Act by name, see what changed.** `screen_press` and `screen_fill` answer with what appeared and went
-  away, so no separate look at the screen is needed
-  ([why](https://arxiv.org/html/2510.04607v1)). Reading the screen leaves out everything hidden.
-- **Wait inside the system.** `wait_for` answers the moment a file, port, service, log line, job or
-  button is there.
-- **Terminals that stay open and background jobs.** `shell_session` and `job_start`.
-- **One look at the whole computer.** `overview`.
-- **A short list of tools.** Agents see the 24 most used ones; `find_actions` finds the rest and `batch`
-  runs them ([why](https://www.anthropic.com/research/advanced-tool-use)). Set `AGENTD_TOOLS=all` to
-  offer every action as a tool.
-- **Try several ways at once.** `fork_create` copies a folder at almost no cost on Btrfs; `fork_keep`
-  takes the best result ([why](https://os-for-agent.github.io/papers/AgenticOS_2026_paper_8.pdf)).
-- **Scripts can do everything.** Every action is a command, so loops need no AI model in between.
-- **Ready from the start.** ripgrep, fd, jq, git, gh, uv, Node.js and more are installed, and the
-  computer does not go to sleep while an agent works.
-
-## Install
-
-Try it in a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and share no folders with it.
-
-**From the installer.** Open the newest installer under
-[Releases](https://github.com/H3xada/ZorvakOS/releases) for your graphics, download all of its files into one folder, and
-open `join-iso.cmd` on Windows. It makes `ZorvakOS.iso`. To make a new installer, run the "Build
-installer" workflow under Actions.
-
-**On a real computer.** Installing on the whole disk erases Windows and every file on it, so copy what you
-want to keep somewhere else first.
-
-1. Take a USB drive of 16 GB or more; everything on it is erased too. Open [Rufus](https://rufus.ie) on
-   Windows, choose the drive and `ZorvakOS.iso`, press Start, and pick **DD image** when it asks.
-2. Restart with the drive plugged in and open the computer's start menu (often F12, F9, F8 or Esc) to
-   start from it. If it refuses, turn off Secure Boot in the computer's firmware settings.
-3. Choose the disk to install on and make your account.
-4. With Secure Boot on, a blue screen appears at the first start: choose **Enroll MOK**, **Continue**, **Yes**
-   and type the password `universalblue`. It is the key that Bazzite's kernel is signed with.
-
-**From Bazzite.** Install the KDE edition of Bazzite, then run one of these and restart:
-
-```bash
-sudo bootc switch ghcr.io/h3xada/zorvakos:latest          # AMD or Intel graphics
-sudo bootc switch ghcr.io/h3xada/zorvakos-nvidia:latest   # NVIDIA GTX 16, RTX 20 or newer
-```
+If you want to look around anyway, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
+follow the [install guide](docs/install.md). It also has the steps for a real computer, which **erase
+everything on its disk**.
 
 ## Use an agent
 
-Install Claude Code, Codex or Gemini CLI, open a terminal and start it as usual. It finds the computer's
-tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
-talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
+1. Install Claude Code, Codex or Gemini CLI in ZorvakOS.
+2. Open a terminal and start it as usual. It finds the computer's tools by itself.
+3. Ask it for something, such as "install Firefox and open it".
 
-Members of the `wheel` group may use the agent control; it gives them root without a password.
-
-Every action is also a command:
+You can use the same tools yourself:
 
 ```bash
-aictl run "dnf5 --version"          # any command, as root
-aictl file write ~/note.txt "hello"
-aictl app install org.mozilla.firefox
-aictl exe run ~/Downloads/setup.exe
-aictl screen press "Save"
-aictl package install htop
-aictl batch '[{"action": "app_open", "args": {"app": "kwrite"}},
-              {"action": "wait_for", "args": {"kind": "control", "target": "New File"}},
-              {"action": "screen_press", "args": {"name": "New File"}}]'
-aictl --help
+aictl app install org.mozilla.firefox   # install a program
+aictl screen press "Save"               # press a button by its name
+aictl undo                              # take back the latest action
 ```
 
-## Stop, undo, log
+Other agents can connect through MCP, a common way to give agents tools. See
+[connecting an agent](docs/agents.md#connecting-an-agent).
 
-| Do this | To |
+## Stop and undo
+
+| To | Do this |
 | --- | --- |
-| Press Meta+Shift+Escape, or `aictl stop` | End everything agents are running and block them, also after a restart |
-| `aictl resume` | Let them work again |
-| `aictl undo` | Undo the latest action |
-| `aictl restore-points`, `aictl restore NUMBER` | Go back to an earlier point |
-| `aictl log` | See every action |
+| Stop all agents | Press **Meta + Shift + Escape** (Meta is the Windows key), or run `aictl stop` |
+| Let them work again | `aictl resume` |
+| Undo the latest action | `aictl undo` |
+| See everything they did | `aictl log` |
 
-What this cannot do:
+> [!IMPORTANT]
+> Agents have full control, so an agent that sets out to can switch these protections off. Some things can't
+> be undone, such as formatting a disk or sending a message. Read [the limits](docs/safety.md#what-this-cannot-do)
+> before you let an agent work on anything important.
 
-- An agent has root. One that sets out to can switch off the stop button, the log and the restore
-  points. In a virtual machine, take a snapshot from outside; that one is out of its reach.
-- Undoing a command or a Windows program puts home folders and `/etc` back to how they were before it.
-  Your own changes there since then go too. A restore point is made first, so you can go forward again.
-- Formatting a disk cannot be undone.
-- Undo does not cover the rest of `/var`, system updates (use `aictl system rollback`), or anything that
-  left the computer, such as a sent message.
-- Installing or removing a program from Flathub runs to its end even when you press stop.
+## Learn more
 
-## Development
+| Page | What is in it |
+| --- | --- |
+| [Install guide](docs/install.md) | Virtual machine, USB drive, or from Bazzite |
+| [What agents can do](docs/agents.md) | Everything they control, how they read the screen, and what makes them fast |
+| [The ZorvakOS programs](docs/programs.md) | How people and agents share the browser, files app, terminal and editor |
+| [Stop, undo and log](docs/safety.md) | Going back to an earlier point, and what can't be undone |
+| [Working on ZorvakOS](docs/development.md) | Running the tests and finding your way in the code |
 
-```bash
-cd agentd
-python3 -m venv .venv
-.venv/bin/pip install -c ../build_files/constraints.txt -e ".[pixels,test]"
-.venv/bin/pytest
-```
+Found a problem or have an idea? [Open an issue](https://github.com/H3xada/ZorvakOS/issues).
 
-The files app is tested with the real Dolphin when its plugin is installed (`cmake -S files -B build`, then
-`cmake --build build` and `sudo cmake --install build`) and `AGENTD_TEST_FILES=1` is set.
-Some tests need root, a Btrfs folder in `AGENTD_TEST_BTRFS` and a cgroup v2 folder in
-`AGENTD_TEST_CGROUP`; `.github/workflows/build.yml` sets both up.
-
-The system itself is defined in `Containerfile`, `build_files/build.sh` and `system_files/`, which started
-from the [Universal Blue image template](https://github.com/ublue-os/image-template) (Apache-2.0).
+ZorvakOS uses the [Apache 2.0 license](LICENSE).
