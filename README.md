@@ -17,8 +17,9 @@ Wi-Fi and running on a real computer are not tested yet.
 | System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
 | Network | `network`: Wi-Fi, addresses, firewall |
 | Files and commands | `file`, `run`, `shell-session`, `job`, `process` |
-| Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
-| Windows programs | `exe` |
+| Desktop | `screen`: read the screen, press and fill by name, pictures, mouse and keyboard |
+| Settings | `setting`: find, read and change them by name, and everything KDE can set |
+| Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
@@ -55,6 +56,21 @@ the page asked the network for, run scripts in it, and send any command of the
 [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
 
 The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
+
+## Settings and Store
+
+Two apps for people, on top of the same actions agents use. So both can always do the same, and what an
+agent changes shows in the open window right away.
+
+- **Settings** has the look, screen, sound, network, power, keyboard, language, default apps and backgrounds,
+  and a page with what agents did, to undo it or stop them. Agents use `setting_find` and `setting_change`
+  with the same names, also for the settings KDE describes in its own files. KDE's own settings pages stay
+  one press away.
+- **Store** has Linux programs from [Flathub](https://flathub.org) and Windows programs from
+  [winget's open list](https://github.com/microsoft/winget-pkgs). A Windows installer is only opened when it
+  is exactly the file on that list. Each Windows program gets a Windows folder of its own, runs with
+  [Proton](https://github.com/Open-Wine-Components/umu-launcher), and is in the menu like any other. Not every
+  Windows program works. The first one also downloads Proton.
 
 ## What makes agents fast here
 
@@ -118,6 +134,8 @@ Every action is also a command:
 aictl run "dnf5 --version"          # any command, as root
 aictl file write ~/note.txt "hello"
 aictl app install org.mozilla.firefox
+aictl app install windows:7zip.7zip
+aictl setting change '{"volume": "40", "night light": "on"}'
 aictl exe run ~/Downloads/setup.exe
 aictl screen press "Save"
 aictl package install htop
@@ -149,6 +167,8 @@ What this cannot do:
 - Installing or removing a program from Flathub runs to its end even when you press stop.
 
 ## Development
+
+`apps/` has the Settings and Store windows (Qt Quick and Kirigami); build them with CMake.
 
 ```bash
 cd agentd

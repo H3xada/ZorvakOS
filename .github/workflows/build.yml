@@ -54,6 +54,14 @@ jobs:
           sudo AGENTD_TEST_BTRFS=/mnt/btrfs AGENTD_TEST_CGROUP=/sys/fs/cgroup/agentd-test \
             /tmp/venv/bin/pytest -v
 
+      # Flathub or Microsoft being away must not stop a build, so this only shows it.
+      - name: Read the real store lists
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y flatpak
+          cd agentd
+          sudo AGENTD_TEST_NETWORK=1 /tmp/venv/bin/pytest -v -k real_lists
+
   build_push:
     needs: test
     name: Build ${{ matrix.name }}

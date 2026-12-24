@@ -135,6 +135,25 @@ sleep 2
 aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
 check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
 
+# Settings and the store.
+settings() {
+    aictl setting list > "$out/settings.json" && aictl setting change '{"night light": "on", "volume": "35", "screen-off": "30"}' &&
+        aictl setting find "night light" | has '"value": "on"' && aictl undo && aictl setting find "night light" | has '"value": "off"'
+}
+check "settings change by name and undo" settings
+settings_app() { aictl setting show --page sound && aictl wait-for control "Do not disturb" --timeout 40 | has true; }
+check "the Settings app shows a page" settings_app
+sleep 2
+aictl screen shot --output "$out/settings.jpg" > /dev/null 2>&1
+search() { aictl app search firefox > "$out/store.json" && has org.mozilla.firefox < "$out/store.json" && has windows:Mozilla.Firefox < "$out/store.json"; }
+check "the store finds Linux and Windows programs" search
+linux_app() { aictl app install org.gnome.Calculator && aictl app list | has org.gnome.Calculator && aictl app remove org.gnome.Calculator; }
+check "the store installs and removes a Linux program" linux_app
+store_app() { aictl app show && aictl wait-for control "Search programs" --timeout 40 | has true; }
+check "the Store app opens" store_app
+sleep 3
+aictl screen shot --output "$out/store.jpg" > /dev/null 2>&1
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe
@@ -154,6 +173,13 @@ check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
 as_tester() { systemd-run --quiet --wait --user --machine=tester@ "$@"; }
+windows_app() {
+    aictl app install windows:7zip.7zip && aictl app open windows:7zip.7zip && aictl wait-for event 7-Zip --timeout 60 | has true
+}
+check "the store installs a Windows program and it opens" windows_app
+sleep 3
+aictl screen shot --output "$out/windows-app.jpg" > /dev/null 2>&1
+check "a Windows program is removed whole" bash -c "aictl app remove windows:7zip.7zip && ! aictl app list | grep -q 7zip"
 notification() { as_tester notify-send "Backup done" "All files are safe" && sleep 1 && aictl events | has "Backup done - All files are safe"; }
 check "notifications are news" notification
 crash() { as_tester bash -c 'kill -SEGV $$'; sleep 5; aictl events | has "Program crashed: "; }

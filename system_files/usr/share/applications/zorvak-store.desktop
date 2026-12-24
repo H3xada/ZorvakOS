@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Store
+GenericName=App Store
+Comment=Get Linux and Windows programs
+Exec=/usr/bin/zorvak-store
+Icon=zorvak-store
+StartupWMClass=zorvak-store
+Categories=System;PackageManager;
+Keywords=install;program;software;app;exe;windows;flathub;winget;

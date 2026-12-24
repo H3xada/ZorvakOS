@@ -13,13 +13,15 @@ import subprocess
 import threading
 from pathlib import Path
 
-from .actions import ALWAYS_ALLOWED, OWNER_ACTIONS, Actions, all_actions
+from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, Actions, all_actions
 from .config import Config
 from .journal import Journal
 from .processes import Processes, Stopped
 from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
+# Actions that change what the Settings and Store apps show.
+CHANGES = ("setting_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
 log = logging.getLogger("agentd")
 
 
@@ -33,11 +35,15 @@ class Service:
         self.actions._news = self.watch.news
         self.actions._run_step = self._run
         self._known = all_actions()
+        # The Settings and Store apps watch this file, to show what an agent changed right away.
+        self._changed = config.socket.parent / "changed"
 
     def handle(self, request: dict, pid: int, uid: int) -> dict:
         if request["action"] == "adopt":
             return self._adopt(pid)
         caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
+        if caller["via"] == "app":
+            return self._run_for_app(request["action"], request.get("args", {}), caller)
         self.watch.agent_works()
         reply = self._run(request["action"], request.get("args", {}), caller)
         news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
@@ -56,18 +62,32 @@ class Service:
             log.info("%s %s failed: %s", action_id, action, message)
             return {"ok": False, "id": action_id, "error": message}
         self.journal.write(action_id, "done")
+        if action not in APP_LOOKS and action.startswith(CHANGES):
+            self._changed.write_text(str(action_id))
         log.info("%s %s done", action_id, action)
         return {"ok": True, "id": action_id, "result": result}
+
+    def _run_for_app(self, action: str, args: dict, caller: dict) -> dict:
+        """What a person does in the Settings and Store apps. What only looks is not worth a line in the log."""
+        if self.processes.contains(caller["pid"]):
+            caller["via"] = "mcp"  # an agent opened the app itself, so it stops with the agents
+        if action not in APP_LOOKS:
+            return self._run(action, args, caller)
+        try:
+            self._check(action, args, caller["via"], caller["pid"])
+            return {"ok": True, "result": getattr(self.actions, action)(**args)}
+        except Exception as error:
+            return {"ok": False, "error": str(error) or type(error).__name__}
 
     def _check(self, action: str, args: dict, via: str, pid: int) -> None:
         if action not in self._known:
             raise ValueError(f"Unknown action: {action}")
         inspect.signature(self._known[action]).bind(None, **args)
-        is_agent = via != "cli" or self.processes.contains(pid)
+        is_agent = via not in ("cli", "app") or self.processes.contains(pid)
         if action == "resume" and is_agent:
             raise PermissionError("Only the owner can resume, with 'aictl resume' in their own terminal")
         if self.processes.stopped and action not in ALWAYS_ALLOWED:
-            if is_agent or action not in OWNER_ACTIONS:
+            if is_agent or not (action in OWNER_ACTIONS or via == "app"):
                 raise Stopped
 
     def _adopt(self, pid: int) -> dict:

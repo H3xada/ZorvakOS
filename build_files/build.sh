@@ -22,6 +22,14 @@ packages chromium
 command -v chromium-browser
 sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/chromium-browser.desktop
 
+# The Settings and Store apps, built in the Containerfile. The check starts them
+# far enough to see that this system has the libraries they were built with.
+# icoutils takes the icons out of Windows programs.
+packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
+cp -av /ctx/apps/. /
+zorvak-settings --check
+zorvak-store --check
+
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
 # Python is a real copy so that KWin can tell it from every other Python program.
