@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     name: Build installer
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04 # on 26.04 AppArmor stops the image builder
     permissions:
       contents: write
       packages: read
