@@ -52,7 +52,7 @@ It is not ready to use.
 
 ## From Bazzite
 
-The published system images can't open `.exe` programs yet either. Install the KDE edition of Bazzite, then run one of these and restart:
+The published system images have a fix for `.exe` programs that is still being tested. Install the KDE edition of Bazzite, then run one of these and restart:
 
 ```bash
 sudo bootc switch ghcr.io/h3xada/zorvakos:latest          # AMD or Intel graphics

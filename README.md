@@ -43,8 +43,8 @@ It is free and open source, for anyone to use or change.
 | **Settings** | **Store** |
 | <img src="docs/images/settings.png" width="400" alt="Settings app open on the Look page, with colors and backgrounds"> | <img src="docs/images/store.png" width="400" alt="Store app listing Linux and Windows programs with Install buttons"> |
 
-These are real pictures from test sessions. The Shadow look and these apps are **not in the published system
-yet**. What you get today is the standard KDE desktop.
+These are real pictures from test sessions. The Shadow look and these apps, except Files, are **not in the published
+system yet**. What you get today is the standard KDE desktop.
 
 ## What works today
 
@@ -52,7 +52,8 @@ yet**. What you get today is the standard KDE desktop.
 | --- | --- |
 | ✅ **Passed in a virtual machine** | Starting up, agent control of the system, reading and pressing buttons, typing, stop, and undo |
 | 🔧 **Failed, being fixed** | Windows programs, the ZorvakOS browser, and news about notifications and crashes |
-| 📦 **Built, not published yet** | The Shadow desktop, and the files, terminal, editor, settings and store apps |
+| 🧪 **Published, start-up test running** | The files app, and the fixes for everything in the line above |
+| 📦 **Built, not published yet** | The Shadow desktop, and the terminal, editor, settings and store apps |
 | ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
 This comes from the [first full start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51640780028)
