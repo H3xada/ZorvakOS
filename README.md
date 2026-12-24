@@ -48,7 +48,7 @@ yet**. What you get today is the standard KDE desktop.
 
 ## What works today
 
-| | |
+| Status | What |
 | --- | --- |
 | ✅ **Passed in a virtual machine** | Starting up, agent control of the system, reading and pressing buttons, typing, stop, and undo |
 | 🔧 **Failed, being fixed** | Windows programs, the ZorvakOS browser, and news about notifications and crashes |
@@ -56,13 +56,13 @@ yet**. What you get today is the standard KDE desktop.
 | ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
 This comes from the [first full start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51640780028)
-on 24 December 2026: 21 checks passed and 13 failed. Newer runs are under
-[Actions](https://github.com/H3xada/ZorvakOS/actions).
+on 24 December 2026: 21 checks passed and 13 failed, some of them because of mistakes in the test itself. Fixes
+are being tested now, and newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 
-**There is no installer we recommend yet.** The one on the releases page installs and starts, but it can't
-open `.exe` programs. To hear about the next one, press **Watch** at the top of this page, then **Custom** and
+**There is no installer ready to use yet.** The one on the releases page is an early build that can't open
+`.exe` programs, and it was never tested by installing it. To hear about the next one, press **Watch** at the top of this page, then **Custom** and
 **Releases**.
 
 If you want to look around anyway, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
