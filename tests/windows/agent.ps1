@@ -19,7 +19,7 @@ if ($Install) {
 if (-not $Command) {
     while ($true) {
         try {
-            $next = Invoke-WebRequest http://10.0.2.2:8111/next -UseBasicParsing -TimeoutSec 60
+            $next = Invoke-WebRequest http://10.0.2.100:8111/next -UseBasicParsing -TimeoutSec 60
             if ($next.StatusCode -ne 200) { continue }
             $id = $next.Headers['X-Id']
             [IO.File]::WriteAllText('C:\command.ps1', $next.Content, (New-Object Text.UTF8Encoding $true))
@@ -30,7 +30,7 @@ if (-not $Command) {
                 $process = Get-Process ZorvakOS-Setup -ErrorAction Ignore
                 $text = "HUNG, the program responds: $($process.Responding)"
             } else { $text = Get-Content C:\answer.txt -Raw }
-            Invoke-WebRequest "http://10.0.2.2:8111/done?$id" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes("$text ")) -UseBasicParsing -TimeoutSec 60 | Out-Null
+            Invoke-WebRequest "http://10.0.2.100:8111/done?$id" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes("$text ")) -UseBasicParsing -TimeoutSec 60 | Out-Null
         } catch { Start-Sleep 2 }
     }
 }

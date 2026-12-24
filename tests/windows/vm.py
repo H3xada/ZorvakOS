@@ -131,7 +131,7 @@ class Machine:
             source = OVMF / ("OVMF_VARS_4M.ms.fd" if secure else "OVMF_VARS_4M.fd")
             sh("qemu-img", "convert", "-f", "raw", "-O", "qcow2", source, self.vars)
 
-    def start(self, *extra, until_restart=False):
+    def start(self, *extra, until_restart=False, online=True):
         socket_path = self.folder / "qmp"
         socket_path.unlink(missing_ok=True)
         command = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time",
@@ -141,7 +141,7 @@ class Machine:
                    "-device", "ide-hd,bus=ide.0,drive=disk,rotation_rate=1",
                    "-drive", f"if=none,id=other,format=qcow2,file={self.other}",
                    "-device", "ide-hd,bus=ide.1,drive=other",
-                   "-nic", "user,model=e1000e", "-qmp", f"unix:{socket_path},server,nowait"]
+                   "-nic", "user,model=e1000e,guestfwd=tcp:10.0.2.100:8111-cmd:nc -N 127.0.0.1 8111" + ("" if online else ",restrict=on"), "-qmp", f"unix:{socket_path},server,nowait"]
         if self.uefi:
             code = OVMF / ("OVMF_CODE_4M.secboot.fd" if self.secure else "OVMF_CODE_4M.fd")
             command += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=qcow2,file={self.vars}"]
@@ -259,20 +259,23 @@ def install_windows(vm, windows_iso):
 
     log("Installing Windows")
     vm.start("-drive", f"if=none,id=windows,media=cdrom,readonly=on,file={windows_iso}", "-device", "ide-cd,bus=ide.2,drive=windows,bootindex=1",
-             "-drive", f"if=none,id=answers,media=cdrom,readonly=on,format=raw,file={vm.folder}/answers.iso", "-device", "ide-cd,bus=ide.3,drive=answers")
+             "-drive", f"if=none,id=answers,media=cdrom,readonly=on,format=raw,file={vm.folder}/answers.iso", "-device", "ide-cd,bus=ide.3,drive=answers",
+             online=False)  # else Windows spends up to an hour on updates before the first start
     for _ in range(12):  # "Press any key to boot from CD"
         vm.ask("send-key", keys=[{"type": "qcode", "data": "ret"}])
         time.sleep(1)
-    end = time.time() + 60 * 60
-    while not COMMANDS.last_seen:
-        if time.time() > end or not vm.running():
-            vm.shot("windows-stuck")
-            raise TimeoutError("Windows was not installed")
+    for minute in range(40):
+        if COMMANDS.last_seen:
+            break
         vm.shot("windows-setup")
+        if minute % 10 == 9:
+            vm.show()
         time.sleep(60)
+    else:
+        raise TimeoutError("Windows was not installed")
     log("Windows runs: " + COMMANDS.run("(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version"))
     # Let the first start calm down, then begin again without the discs.
-    COMMANDS.run("Start-Sleep 60; Invoke-WebRequest http://10.0.2.2:8111/setup.exe -OutFile C:\\Users\\Tester\\Desktop\\ZorvakOS-Setup.exe -UseBasicParsing")
+    COMMANDS.run("Start-Sleep 60; Invoke-WebRequest http://10.0.2.100:8111/setup.exe -OutFile C:\\Users\\Tester\\Desktop\\ZorvakOS-Setup.exe -UseBasicParsing")
     COMMANDS.run("shutdown /s /t 3")
     if not vm.wait_end(10, "windows-shutdown"):
         raise TimeoutError("Windows did not shut down")

@@ -69,7 +69,7 @@ jobs:
       - name: Install the virtual machine
         run: |
           sudo apt-get update
-          sudo apt-get install -y imagemagick ovmf python3-virt-firmware qemu-system-x86 swtpm xorriso
+          sudo apt-get install -y imagemagick netcat-openbsd ovmf python3-virt-firmware qemu-system-x86 swtpm xorriso
           sudo chmod 0666 /dev/kvm
           df -h
 
