@@ -515,10 +515,11 @@ def scenario_trouble(vm):
 def scenario_bitlocker(vm):
     start_windows(vm)
     log(COMMANDS.run("Add-BitLockerKeyProtector C: -RecoveryPasswordProtector | Out-Null; Enable-BitLocker C: -TpmProtector -UsedSpaceOnly -SkipHardwareTest -EncryptionMethod XtsAes128; "
-                     "while ((Get-BitLockerVolume C:).VolumeStatus -ne 'FullyEncrypted') { Start-Sleep 5 }; Get-BitLockerVolume C: | Format-List *", minutes=30))
+                     "while ((Get-BitLockerVolume C:).VolumeStatus -ne 'FullyEncrypted') { Start-Sleep 5 }; Resume-BitLocker C: | Out-Null; Get-BitLockerVolume C: | Format-List *", minutes=30))
     text = open_setup()
     vm.shot("secure-boot-page")
     check("Secure Boot is noticed", "firmware: " in text, text)
+    check("the encryption is noticed", "This disk is encrypted" in text, text)
     press("firmware", needed=False, minutes=0.5)
     wait_installer(vm)
     time.sleep(40)

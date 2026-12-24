@@ -234,7 +234,12 @@ namespace ZorvakSetup
         public static void OpenFirmwareSettings()
         {
             PauseBitLocker();
-            Shutdown("/r /fw /t 0");
+            // On many computers the first try only makes the setting that the second one needs (error 203).
+            if (TryShutdown("/r /fw /t 0") == 0) return;
+            int error = TryShutdown("/r /fw /t 0");
+            if (error != 0)
+                throw new SetupException("This computer does not open its firmware settings from Windows (error " + error + "). Restart it and press the key for " +
+                    "them right away, over and over: often F2, F10 or Delete.");
         }
 
         static void PauseBitLocker()
@@ -246,11 +251,17 @@ namespace ZorvakSetup
 
         static void Shutdown(string arguments)
         {
+            int error = TryShutdown(arguments);
+            if (error != 0) throw new SetupException("Windows did not restart (error " + error + ").");
+        }
+
+        static int TryShutdown(string arguments)
+        {
             string tool = Path.Combine(Environment.SystemDirectory, "shutdown.exe");
             using (Process process = Process.Start(new ProcessStartInfo(tool, arguments) { UseShellExecute = false, CreateNoWindow = true }))
             {
                 process.WaitForExit();
-                if (process.ExitCode != 0) throw new SetupException("Windows did not restart (error " + process.ExitCode + ").");
+                return process.ExitCode;
             }
         }
 
