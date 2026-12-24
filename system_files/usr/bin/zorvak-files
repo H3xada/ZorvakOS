@@ -1,0 +1,4 @@
+#!/bin/sh
+# Dolphin, with the plugin in it that lets agents control it; see files/plugin.cpp in the source.
+export QT_QPA_GENERIC_PLUGINS="zorvakfiles${QT_QPA_GENERIC_PLUGINS:+,$QT_QPA_GENERIC_PLUGINS}"
+exec dolphin "$@"

@@ -40,7 +40,7 @@ def _add_arguments(parser: argparse.ArgumentParser, function) -> None:
             parser.add_argument(flag, choices=typing.get_args(kind), default=parameter.default)
         elif kind == list[dict]:
             parser.add_argument(flag, type=_json, help="JSON, or - to read it from stdin")
-        elif kind == dict[str, str]:
+        elif dict[str, str] in (kind, *typing.get_args(kind)):
             parser.add_argument(flag, type=_json, help='JSON, such as {"Name": "text"}')
         elif kind == list[str]:
             parser.add_argument(flag, nargs="+")
