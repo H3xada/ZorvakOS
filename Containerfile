@@ -8,8 +8,14 @@ RUN dnf5 install -y mingw64-gcc || { sleep 30; dnf5 install -y mingw64-gcc; }
 COPY windows /windows
 RUN x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -s -o /look.exe /windows/look.c
 
-# The part of the files app that runs inside Dolphin. Built on the system it goes
-# into, because Qt refuses plugins made for a newer Qt than its own.
+# The editor's plugin that agents reach open files through, and the part of the
+# files app that runs inside Dolphin. Built on the system they go into, because Qt
+# refuses plugins made for a newer Qt than its own.
+FROM ${BASE_IMAGE} AS editor
+COPY build_files/build-editor.sh /build-editor.sh
+COPY editor /editor
+RUN /build-editor.sh
+
 FROM ${BASE_IMAGE} AS files
 COPY build_files/build-files.sh /build-files.sh
 COPY files /files
@@ -29,6 +35,7 @@ COPY build_files /
 COPY system_files /system_files
 COPY agentd /agentd
 COPY --from=windows /look.exe /look.exe
+COPY --from=editor /zorvakagents.so /zorvakagents.so
 COPY --from=files /zorvakfiles.so /zorvakfiles.so
 COPY --from=apps /out /apps
 

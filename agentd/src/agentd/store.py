@@ -235,7 +235,7 @@ class StoreActions(Base):
         log = self._config.state / "apps" / f"{self._id}.log"
         log.parent.mkdir(exist_ok=True, mode=0o700)
         with open(log, "ab") as output:
-            work = self._start_for_person(["umu-run", *command], proton_env(prefix), output)
+            work = self._start_installer(["umu-run", *command], proton_env(prefix), output)
         started, settled = time.monotonic(), None
         while work.poll() is None:
             self._stop_check()
@@ -251,14 +251,15 @@ class StoreActions(Base):
             raise ActionError(f"{command[0] or 'Proton'} failed ({work.returncode}): "
                               f"{log.read_text(errors='replace')[-1500:]}")  # fmt: skip
 
-    def _start_for_person(self, command: list[str], variables: dict, output) -> subprocess.Popen:
+    def _start_installer(self, command: list[str], variables: dict, output) -> subprocess.Popen:
         """Start something on the desktop. What a person began in the Store is not ended by stopping the agents."""
         desktop = find_desktop()
         io = {"stdin": subprocess.DEVNULL, "stdout": output, "stderr": subprocess.STDOUT}
         if self._by_person and Path("/run/systemd/system").is_dir():
             settings = [f"--setenv={k}={v}" for k, v in {**desktop.env, **variables}.items()]
-            return subprocess.Popen(["systemd-run", "--user", f"--machine={desktop.user}@.host", "--quiet", "--collect",
-                                     "--wait", "--pipe", *settings, "--", *command], **io)  # fmt: skip
+            session = [f"{k}={desktop.env[k]}" for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")]
+            return subprocess.Popen(["runuser", "-u", desktop.user, "--", "env", *session, "systemd-run", "--user",
+                                     "--quiet", "--collect", "--wait", "--pipe", *settings, "--", *command], **io)  # fmt: skip
         return self._processes.start(command, user=desktop.user, env={**desktop.env, **variables}, **io)
 
     @property

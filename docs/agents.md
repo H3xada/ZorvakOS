@@ -13,10 +13,11 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Boot and kernel | `boot`, `kernel`: boot arguments, kernel settings, load or block drivers |
 | System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
 | Network | `network`: Wi-Fi, addresses, firewall |
-| Files and commands | `file`, `run`, `shell-session`, `job`, `process` |
-| Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
+| Files and commands | `file`, `run`, `shell`, `editor`, `job`, `process` |
+| Desktop | `screen`: read the screen, press and fill by name, pictures, mouse and keyboard |
+| Settings | `setting`: find, read and change them by name, and everything KDE can set |
+| Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
-| Windows programs | `exe` |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 

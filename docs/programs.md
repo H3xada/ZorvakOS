@@ -45,3 +45,20 @@ agent changes shows in the open window right away.
   is exactly the file on that list. Each Windows program gets a Windows folder of its own, runs with
   [Proton](https://github.com/Open-Wine-Components/umu-launcher), and is in the menu like any other. Not every
   Windows program works. The first one also downloads what Proton runs in.
+
+## Terminal and editor
+
+Agents and people work in the same terminal and the same open file, at the same time.
+
+- **The terminal** is [kitty](https://sw.kovidgoyal.net/kitty/) (Ctrl+Alt+T). `shell_session` with
+  `on_screen` opens a terminal that the person sees too, and also works in those the person opened;
+  `shell_list` names them. The agent gets exactly what a command printed and its exit code, and hears when
+  a command fails. What the person had begun to type is taken off the line first; Ctrl+Y brings it back.
+- **The editor** is [Kate](https://kate-editor.org), with a small plugin of our own (`editor/`).
+  `editor_read` gives the text as it is now, unsaved changes, cursor and marked text included.
+  `editor_edit` changes it while the person goes on typing, and Ctrl+Z undoes it. `editor_open` can point
+  at lines.
+
+Only your own account and root can open the sockets of both. What is printed in a terminal cannot
+control it. Stopping agents ends a command that an agent runs in a terminal on the screen, and closes that
+terminal, but not the others.

@@ -33,6 +33,7 @@ class Service:
         self.watch = Watch(config, self.processes)
         self.actions = Actions(config, self.journal, self.processes)
         self.actions._news = self.watch.news
+        self.actions._watch = self.watch
         self.actions._run_step = self._run
         self._known = all_actions()
         # The Settings and Store apps watch this file, to show what an agent changed right away.
@@ -160,6 +161,7 @@ def main() -> None:
     with Server(Config()) as server:
         server.service.watch.start()
         server.service.actions._follow_browser()
+        server.service.actions._follow_apps()
         server.service.actions._follow_files()
         log.info("agentd is ready")
         server.serve_forever()

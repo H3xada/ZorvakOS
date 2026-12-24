@@ -107,7 +107,7 @@ Other agents can connect through MCP, a common way to give agents tools. See
 | --- | --- |
 | [Install guide](docs/install.md) | Virtual machine, USB drive, or from Bazzite |
 | [What agents can do](docs/agents.md) | Everything they control, how they read the screen, and what makes them fast |
-| [The ZorvakOS programs](docs/programs.md) | How people and agents share the browser and files app |
+| [The ZorvakOS programs](docs/programs.md) | How people and agents share the browser, files app, terminal and editor |
 | [Stop, undo and log](docs/safety.md) | Going back to an earlier point, and what can't be undone |
 | [Working on ZorvakOS](docs/development.md) | Running the tests and finding your way in the code |
 

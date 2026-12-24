@@ -1,9 +1,10 @@
 """Keeps a live copy of the screen as text, and says what happens on it.
 
 Runs inside the desktop session for as long as someone is signed in. It learns
-what is on the screen from four places:
+what is on the screen from five places:
 - programs that describe their controls (most Linux programs and browsers),
 - reports that agentd passes on from inside Windows programs (windows/look.c),
+- what agentd passes on from the ZorvakOS terminal,
 - the pixels of windows that describe nothing, read by pixels.py,
 - the notifications programs send.
 
@@ -48,6 +49,7 @@ TITLE_BAR = {"frame", "window", "dialog", "title bar"}
 # Changes in these are worth telling without being asked; new rows and menu items are not.
 TELLING = {"alert", "label", "heading", "notification", "status bar", "info bar", "static", "paragraph", "text line",
            "progress bar", "push button", "button"}  # fmt: skip
+TERMINAL = "zorvak-terminal"  # it draws its text itself, so agentd passes on what it shows
 OWN = {"plasmashell", "kwin_wayland", "xwaylandvideobridge", "krunner"}
 MOST_SHOWN = 12
 ATSPI_EVENTS = ("object:state-changed:showing", "object:children-changed", "object:text-changed",
@@ -151,6 +153,25 @@ def place_windows(report: list[dict], windows: list[dict]) -> dict[str, list[Con
             placed.setdefault(name, []).append(_control(control["role"], control["name"], control["text"], states, box,
                                                         area))  # fmt: skip
         placed.setdefault(name, [])
+    return placed
+
+
+def place_terminals(report: list[dict], windows: list[dict]) -> dict[str, list[Control]]:
+    """The lines of each window of the ZorvakOS terminal, at about their place on the screen."""
+    placed: dict[str, list[Control]] = {}
+    free = [w for w in windows if w["app"] == TERMINAL and not w["deleted"]]
+    for shown in report:
+        window = next((w for w in free if w["caption"] in shown["titles"]), free[0] if free else None)
+        if window is None:
+            break
+        free.remove(window)
+        x, y, width, height = window["client"]
+        row = height / max(1, shown["rows"])
+        placed.setdefault(title(window), []).extend(
+            _control("terminal line", line.rstrip(), "", {"sensitive"}, (x, y + number * row, width, row), window["id"])
+            for number, line in enumerate(shown["lines"])
+            if line.strip()
+        )
     return placed
 
 
@@ -273,6 +294,7 @@ class Watcher(dbus.service.Object):
         self.connected = False
         self.windows: dict[str, dict] = {}
         self._reports: dict[str, list[dict]] = {}  # what agentd passes on from Windows programs
+        self._terminals: list[dict] = []
         self._pixels = Pixels(bus)
         self._told: dict[str, dict] = {}  # windows that agents know are open
         self._new: dict[str, float] = {}
@@ -311,6 +333,9 @@ class Watcher(dbus.service.Object):
             message = json.loads(line)
             if "agent" in message:
                 self._agent_at = time.monotonic()
+            elif "terminals" in message:
+                self._terminals = message["terminals"]
+                self.touch()
             elif message["windows"] is None:
                 self._reports.pop(message["folder"], None)
                 self.touch()
@@ -348,6 +373,7 @@ class Watcher(dbus.service.Object):
             say({"windows_programs": sorted(folders)})
         inside = place_windows([w for report in self._reports.values() for w in report],
                                [w for w in windows if w["pid"] in folders])  # fmt: skip
+        inside.update(place_terminals(self._terminals, windows))
         by_window: dict[str, list[Control]] = {}
         for found in (*described.values(), *inside.values()):
             for control in found:
@@ -373,6 +399,8 @@ class Watcher(dbus.service.Object):
     @staticmethod
     def _unread(window: dict, by_window: dict[str, list[Control]]) -> list[tuple[int, int, int, int]]:
         found = by_window.get(window["id"], [])
+        if window["app"] == TERMINAL:
+            return []
         # What a Windows program draws itself, and its menus, are never described.
         if sum(c.tells_something and c.role not in TITLE_BAR for c in found) < FEW or is_windows_program(window["pid"]):
             return [tuple(window["client"])]

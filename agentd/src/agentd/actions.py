@@ -4,8 +4,9 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, files.py the file manager, machine.py the layers under the
-desktop, and work.py what makes agents need fewer steps.
+web.py the browser, apps.py the terminal and editor that people see, files.py
+the file manager, machine.py the layers under the desktop, and work.py what
+makes agents need fewer steps.
 """
 
 import base64
@@ -16,6 +17,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from .apps import AppActions
 from .base import ActionError, system
 from .desktop import find_desktop
 from .files import FilesActions
@@ -38,7 +40,7 @@ ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -413,7 +415,8 @@ def all_actions() -> dict[str, object]:
     """Every action by name, grouped the way they are written."""
     return {
         name: function
-        for group in (Actions, StoreActions, SettingsActions, WebActions, FilesActions, MachineActions, WorkActions)
+        for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
+                      WorkActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

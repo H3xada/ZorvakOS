@@ -1,0 +1,13 @@
+#!/bin/sh
+# The ZorvakOS editor: Kate with the plugin that agents reach it through. Kate
+# keeps which plugins are on in each of its sessions, so it is switched on where
+# that was not decided yet.
+sessions=${XDG_DATA_HOME:-$HOME/.local/share}/kate
+for file in "$sessions/anonymous.katesession" "$sessions"/sessions/*.katesession; do
+    case $file in *'*'*) continue ;; esac
+    if ! grep -qs '^zorvakagents=' "$file"; then
+        mkdir -p "$sessions"
+        kwriteconfig6 --file "$file" --group "Kate Plugins" --key zorvakagents true
+    fi
+done
+exec kate "$@"

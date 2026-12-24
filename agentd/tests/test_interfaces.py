@@ -91,3 +91,14 @@ def test_mcp_server_offers_and_runs_the_actions(server, home):
 def test_owner_only_requests_are_not_tools(name, monkeypatch):
     monkeypatch.setenv("AGENTD_TOOLS", "all")
     assert name not in {t.name for t in anyio.run(build().list_tools)}
+
+
+def test_parts_of_the_actions_do_not_replace_each_other():
+    from agentd.actions import Actions
+
+    seen = {}
+    for part in Actions.__mro__[1:-1]:
+        for name in vars(part):
+            if not name.startswith("__") and part.__name__ != "Base":
+                assert name not in seen, f"{part.__name__} and {seen[name]} both have {name}"
+                seen[name] = part.__name__

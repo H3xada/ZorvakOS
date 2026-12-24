@@ -22,6 +22,23 @@ packages chromium
 command -v chromium-browser
 sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/chromium-browser.desktop
 
+# The ZorvakOS terminal is kitty and the editor is Kate. Their own entries in the
+# menu would open them without the line to agentd.
+packages jetbrains-mono-fonts kate kf6-kconfig kitty
+sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/kitty.desktop
+sed -i -e '/^Name\[/d' -e 's/^Name=Kate$/Name=ZorvakOS Editor/' -e 's/^Icon=kate$/Icon=zorvak-editor/' \
+    -e 's/^Exec=kate/Exec=zorvak-editor/' /usr/share/applications/org.kde.kate.desktop
+grep -q '^Exec=zorvak-editor' /usr/share/applications/org.kde.kate.desktop
+install -D -m 0755 /ctx/zorvakagents.so /usr/lib64/qt6/plugins/kf6/ktexteditor/zorvakagents.so
+for shortcut in /usr/share/{applications,kglobalaccel}/org.kde.konsole.desktop; do
+    if [[ -e $shortcut ]]; then sed -i '/^X-KDE-Shortcuts=/d' "$shortcut"; fi
+done
+cp /usr/share/applications/zorvak-terminal.desktop /usr/share/kglobalaccel/
+kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalApplication zorvak-terminal
+kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalService zorvak-terminal.desktop
+chmod 0755 /usr/bin/zorvak-editor /usr/bin/zorvak-terminal
+/ctx/check-editor.sh
+
 # ZorvakOS Files is Dolphin with our plugin in it. Everything that opens Dolphin
 # opens it with the plugin, and only our entry is in the menu.
 install -D -m 0755 /ctx/zorvakfiles.so /usr/lib64/qt6/plugins/generic/zorvakfiles.so

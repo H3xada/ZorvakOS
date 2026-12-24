@@ -135,6 +135,34 @@ sleep 2
 aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
 check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
 
+# The ZorvakOS terminal and editor, shared with the person.
+terminal() {
+    aictl shell session work --on-screen --command 'echo shared-42; id -un; false' > "$out/terminal.txt" &&
+        has 'shared-42\ntester' < "$out/terminal.txt" && has '"exit_code": 1' < "$out/terminal.txt" &&
+        aictl shell list | has '"name": "work"'
+}
+check "an agent works in a terminal on the screen" terminal
+check "the terminal's text is in the live copy of the screen" bash -c "sleep 4; grep -q 'terminal line .shared-42' /run/agentd/screen.txt"
+sleep 1
+aictl screen shot --output "$out/terminal.jpg" > /dev/null 2>&1
+typed() { aictl screen focus zorvak-terminal; aictl screen type "ls /nowhere-at-all" && aictl screen key Return && aictl wait-for event nowhere-at-all --timeout 10; aictl events | has "ls /nowhere-at-all"; }
+check "what is typed in the terminal and fails is news" typed
+stop_terminal() {
+    aictl shell session work --command 'sleep 8888' --timeout 1 && aictl stop && sleep 1 && ! pgrep -f '^sleep 8888' && pgrep -u tester kitty
+    local ended=$?
+    aictl resume && return "$ended"
+}
+check "stop ends an agent's command in a terminal but not the terminal program" stop_terminal
+editor() {
+    printf 'one\ntwo\n' > /var/home/tester/notes.txt && chown tester: /var/home/tester/notes.txt &&
+        aictl editor open /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
+        aictl editor read | has zwei && has two < /var/home/tester/notes.txt &&
+        aictl editor save && has zwei < /var/home/tester/notes.txt && [[ $(stat -c %U /var/home/tester/notes.txt) == tester ]]
+}
+check "an agent edits a file in the editor on the screen" editor
+sleep 2
+aictl screen shot --output "$out/editor.jpg" > /dev/null 2>&1
+
 # The files app.
 files() {
     mkdir -p /var/home/tester/Documents && aictl files open /var/home/tester/shop.html | has '"/var/home/tester/shop.html"' &&
