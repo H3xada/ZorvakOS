@@ -22,6 +22,15 @@ packages chromium
 command -v chromium-browser
 sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/chromium-browser.desktop
 
+# ZorvakOS Files is Dolphin with our plugin in it. Everything that opens Dolphin
+# opens it with the plugin, and only our entry is in the menu.
+install -D -m 0755 /ctx/zorvakfiles.so /usr/lib64/qt6/plugins/generic/zorvakfiles.so
+sed -i -e 's/^Exec=dolphin/Exec=zorvak-files/' -e '/^\[Desktop Entry\]/a NoDisplay=true' \
+    /usr/share/applications/org.kde.dolphin.desktop
+grep -q '^Exec=zorvak-files' /usr/share/applications/org.kde.dolphin.desktop
+chmod 0755 /usr/bin/zorvak-files
+/ctx/check-files.sh
+
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
 # Python is a real copy so that KWin can tell it from every other Python program.

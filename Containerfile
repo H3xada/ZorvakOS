@@ -8,12 +8,20 @@ RUN dnf5 install -y mingw64-gcc || { sleep 30; dnf5 install -y mingw64-gcc; }
 COPY windows /windows
 RUN x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -s -o /look.exe /windows/look.c
 
+# The part of the files app that runs inside Dolphin. Built on the system it goes
+# into, because Qt refuses plugins made for a newer Qt than its own.
+FROM ${BASE_IMAGE} AS files
+COPY build_files/build-files.sh /build-files.sh
+COPY files /files
+RUN /build-files.sh
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 COPY agentd /agentd
 COPY --from=windows /look.exe /look.exe
+COPY --from=files /zorvakfiles.so /zorvakfiles.so
 
 # Base Image
 FROM ${BASE_IMAGE}

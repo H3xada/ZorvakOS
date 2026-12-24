@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ZorvakOS Files
+GenericName=File Manager
+Comment=Look at and arrange your files, together with your AI agents
+Exec=/usr/bin/zorvak-files %u
+Icon=zorvak-files
+StartupWMClass=dolphin
+Categories=Qt;KDE;System;FileTools;FileManager;
+Keywords=files;folders;file manager;explorer;finder;network shares;trash;
+MimeType=inode/directory;
+InitialPreference=20

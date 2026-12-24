@@ -18,6 +18,7 @@ Wi-Fi and running on a real computer are not tested yet.
 | Network | `network`: Wi-Fi, addresses, firewall |
 | Files and commands | `file`, `run`, `shell-session`, `job`, `process` |
 | Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
+| ZorvakOS programs | `browser`, `files` |
 | Windows programs | `exe` |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
@@ -55,6 +56,24 @@ the page asked the network for, run scripts in it, and send any command of the
 [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
 
 The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
+
+## The ZorvakOS files app
+
+KDE's file manager [Dolphin](https://apps.kde.org/dolphin), unchanged, with a plugin of ours in it
+(`files/`) through which agents control it. People use it as they know it, and see what an agent does in it.
+
+- `files_read` gives the folder that is open as data: its files in the order on the screen, what is
+  selected, tabs, view settings, messages and dialogs. `files_open`, `files_select`, `files_filter` and
+  `files_tab` move around in it.
+- `files_command` runs everything in its menus by name, also what depends on the selected files, such as
+  extracting an archive or opening them with a program. `files_commands` lists it, and `files_answer`
+  answers dialogs.
+- `files_change` copies, moves, renames and trashes many files at once, with progress on the desktop. It
+  also reaches phones, network folders and the trash. Both Ctrl+Z and `aictl undo` take it back.
+
+Like the browser's, its control channel is a socket that only your own account and root can open. The
+plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
+update of Dolphin that does not fit stops the build instead of reaching anyone.
 
 ## What makes agents fast here
 
@@ -157,6 +176,8 @@ python3 -m venv .venv
 .venv/bin/pytest
 ```
 
+The files app is tested with the real Dolphin when its plugin is installed (`cmake -S files -B build`, then
+`cmake --build build` and `sudo cmake --install build`) and `AGENTD_TEST_FILES=1` is set.
 Some tests need root, a Btrfs folder in `AGENTD_TEST_BTRFS` and a cgroup v2 folder in
 `AGENTD_TEST_CGROUP`; `.github/workflows/build.yml` sets both up.
 

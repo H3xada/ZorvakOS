@@ -133,6 +133,17 @@ sleep 2
 aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
 check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
 
+# The files app.
+files() {
+    mkdir -p /var/home/tester/Documents && aictl files open /var/home/tester/shop.html | has '"/var/home/tester/shop.html"' &&
+        aictl files change copy shop.html --to /var/home/tester/Documents && [[ -f /var/home/tester/Documents/shop.html ]] &&
+        aictl undo && [[ ! -e /var/home/tester/Documents/shop.html ]] &&
+        aictl files command details | has details
+}
+check "the files app shows, copies and changes its view" files
+sleep 2
+aictl screen shot --output "$out/files.jpg" > /dev/null 2>&1
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe
