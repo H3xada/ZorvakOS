@@ -11,6 +11,7 @@ import http.server
 import json
 import pathlib
 import queue
+import re
 import shutil
 import socket
 import subprocess
@@ -97,9 +98,14 @@ class Commands:
             time.sleep(1)
         return False
 
-    def run(self, script, minutes=3, needed=True):
+    def send(self, script, minutes=3):
+        """For commands that restart Windows: does not wait for an answer."""
         number = uuid.uuid4().hex
         self.waiting.put((number, script, int(minutes * 60)))
+        return number
+
+    def run(self, script, minutes=3, needed=True):
+        number = self.send(script, minutes)
         end = time.time() + minutes * 60 + 60
         while time.time() < end:
             if number in self.answers:
@@ -140,7 +146,8 @@ class Machine:
                    "-device", "ide-hd,bus=ide.0,drive=disk,rotation_rate=1" + (",bootindex=0" if disk_first else ""),
                    "-drive", f"if=none,id=other,format=qcow2,file={self.other}",
                    "-device", "ide-hd,bus=ide.1,drive=other",
-                   "-nic", "user,model=e1000e,guestfwd=tcp:10.0.2.100:8111-cmd:nc -N 127.0.0.1 8111" + ("" if online else ",restrict=on"), "-qmp", f"unix:{socket_path},server,nowait"]
+                   "-nic", "user,model=e1000e,guestfwd=tcp:10.0.2.100:8111-cmd:nc -N 127.0.0.1 8111" + ("" if online else ",restrict=on"), "-qmp", f"unix:{socket_path},server,nowait",
+                   "-serial", f"file:{self.folder}/serial.txt"]
         if self.uefi:
             code = OVMF / ("OVMF_CODE_4M.secboot.fd" if self.secure else "OVMF_CODE_4M.fd")
             command += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=qcow2,file={self.vars}"]
@@ -207,6 +214,27 @@ class Machine:
             self.ask("screendump", filename=str(picture), format="png")
             small = subprocess.run(["convert", str(picture), "-resize", "800x", "-quality", "45", "jpg:-"], check=True, capture_output=True).stdout
             print("PICTURE " + base64.b64encode(small).decode(), flush=True)
+
+    def firmware_says(self):
+        """What the firmware and the start menu wrote, without the codes that move the cursor."""
+        text = (self.folder / "serial.txt").read_text(errors="replace")
+        lines = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", "\n", text).splitlines()
+        return "\n".join(line.strip() for line in lines if "Bds" in line or "Booting" in line or "error" in line.lower())
+
+    def watch(self, seconds):
+        """Puts what happens on the screen in the log as one sheet of pictures."""
+        sheet = []
+        for number in range(seconds // 5):
+            if not self.running():
+                break
+            picture = self.folder / f"watch-{number:03}.png"
+            self.ask("screendump", filename=str(picture), format="png")
+            sheet.append(str(picture))
+            time.sleep(5)
+        data = subprocess.run(["montage", *sheet, "-tile", "6x", "-geometry", "480x360+2+2", "-quality", "40", "jpg:-"],
+                              check=True, capture_output=True).stdout
+        print("PICTURE " + base64.b64encode(data).decode(), flush=True)
+        log(f"The firmware says:\n{self.firmware_says()}")
 
     def traffic(self):
         """How many bytes were read from and written to the disk since the start of this virtual machine."""
@@ -357,7 +385,7 @@ def prepare():
 
 def say_yes():
     check("the last button needs the word", "cannot be pressed" in press("erase"))
-    COMMANDS.run("Fill 0 'ERASE'; Press 'Erase and install'", needed=False, minutes=0.5)
+    COMMANDS.send("Fill 0 'ERASE'; Press 'Erase and install'")
 
 
 def wait_installer(vm):
@@ -375,6 +403,7 @@ def back_in_windows(vm, before, reason):
     """The person's Windows must be as it was, and the program must say what happened."""
     good = COMMANDS.wait_for_windows(15)
     vm.shot("back-in-windows")
+    log(f"The firmware says:\n{vm.firmware_says()}")
     check(f"Windows is back after {reason}", good)
     if not good:
         raise TimeoutError("Windows did not come back")
@@ -421,6 +450,7 @@ def scenario_install(vm):
     say_yes()
     wait_installer(vm)
     vm.ask("set-action", reboot="shutdown")
+    vm.watch(180)
     check("the installer finishes and restarts", vm.wait_end(35, "installer"))
     if vm.running():
         vm.cut()

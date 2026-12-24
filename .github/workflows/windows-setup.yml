@@ -113,7 +113,7 @@ jobs:
       # Microsoft's own evaluation version, for testing; it is not kept or passed on.
       - name: Download Windows
         run: |
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/windows.iso" \
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/windows.iso" \
             'https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&culture=en-us&country=us'
           ls -l "$RUNNER_TEMP/windows.iso"
 
