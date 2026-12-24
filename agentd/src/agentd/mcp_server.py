@@ -33,8 +33,9 @@ Work in few steps:
   notifications, finished jobs. So never look at the screen just to check for problems.
 - For websites use browser_open, browser_read, browser_press and browser_fill. They work inside the
   page, so they are faster and more exact than the screen, and browser_script takes data out of it.
-- To work together with the person, use shell_session with on_screen, and editor_open, editor_read and
-  editor_edit: they see it live and can type too. For your own work, shell_run and file_edit are faster.
+- To work together with the person, use shell_session with on_screen, and through batch editor_open,
+  editor_read and editor_edit: they see it live and can type too. For your own work, shell_run and
+  file_edit are faster.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
@@ -48,7 +49,7 @@ CORE = [
     "overview", "batch", "find_actions", "wait_for", "shell_run", "shell_session", "file_read", "file_write",
     "file_edit", "file_search", "app_open", "exe_run", "screen_tree", "screen_press", "screen_fill",
     "screen_key", "screen_shot", "screen_watch", "browser_open",
-    "browser_read", "browser_press", "browser_fill", "browser_script", "editor_open", "editor_read", "editor_edit", "undo",
+    "browser_read", "browser_press", "browser_fill", "browser_script", "undo",
 ]  # fmt: skip
 
 READ_ONLY = {
