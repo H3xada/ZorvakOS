@@ -15,7 +15,7 @@ import typing
 from pathlib import Path
 
 from .actions import all_actions
-from .client import AgentdError, call
+from .client import AgentdError, ask, call
 
 
 def _json(text: str):
@@ -68,8 +68,8 @@ def build_parser() -> argparse.ArgumentParser:
         _add_arguments(command, function)
         if name == "shell_run":
             command.set_defaults(max_output=0)  # a person or a script wants all of it
-        if name == "screen_shot":
-            command.add_argument("--output", default="screenshot.png", help="where to save the picture")
+        if name in ("screen_shot", "screen_watch"):
+            command.add_argument("--output", default="screenshot.jpg", help="where to save the picture")
     agent = areas.add_parser("agent", help="Start an AI agent under the stop button")
     agent.add_argument("command", nargs=argparse.REMAINDER)
     agent.set_defaults(action="agent")
@@ -100,12 +100,27 @@ def _start_agent(command: list[str]) -> int:
         return 127
 
 
+def _print_news(news: list[str]) -> None:
+    """Tell an agent what happened since its last step; a person at the keyboard saw it."""
+    if news and "AGENTD_AGENT" in os.environ:
+        print("Since your last step:", *(f"- {line}" for line in news), sep="\n", file=sys.stderr)
+
+
 def _print_log(entries: list[dict]) -> None:
     for entry in reversed(entries):
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(entry["time"]))
         outcome = entry.get("error") or {"start": "running", "done": "ok"}.get(entry["event"], entry["event"])
         args = json.dumps(entry.get("args", {}), ensure_ascii=False)
         print(f"{entry['id']:>5}  {when}  {entry.get('agent') or '-'}  {entry.get('action')} {args}  {outcome}")
+
+
+def _save_pictures(result: dict, output: Path) -> dict:
+    pictures, files = result["pictures"], []
+    for number, picture in enumerate(pictures, 1):
+        file = output if len(pictures) == 1 else output.with_stem(f"{output.stem}-{number}")
+        file.write_bytes(base64.b64decode(picture["image_jpeg_base64"]))
+        files.append(str(file))
+    return {"text": result["text"], "saved_to": files[0] if len(files) == 1 else files}
 
 
 def main() -> int:
@@ -119,13 +134,14 @@ def main() -> int:
         raw, output = options.pop("json"), options.pop("output", None)
         if (options.get("arguments") or [])[:1] == ["--"]:
             options["arguments"] = options["arguments"][1:]
-        result = call(action, options, agent=os.environ.get("AGENTD_AGENT", "owner"), via="cli")
+        result, news = ask(action, options, agent=os.environ.get("AGENTD_AGENT", "owner"), via="cli")
     except AgentdError as error:
         print(f"aictl: {error}", file=sys.stderr)
+        _print_news(error.news)
         return 1
+    _print_news(news)
     if output:
-        Path(output).write_bytes(base64.b64decode(result.pop("image_png_base64")))
-        result["saved_to"] = output
+        result = _save_pictures(result, Path(output))
     if raw:
         print(json.dumps(result, ensure_ascii=False))
     elif action == "log":

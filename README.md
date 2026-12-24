@@ -22,6 +22,29 @@ Wi-Fi and running on a real computer are not tested yet.
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
+## Seeing without screenshots
+
+Agents do not need pictures to know what is on the screen or what just happened.
+
+- **The screen as text, always current.** `screen_tree` and the file `/run/agentd/screen.txt` give every
+  button, field and line of text with its position. Agents press and fill them by name.
+- **Linux programs and browsers** describe their controls themselves; the system switches that on for all
+  of them.
+- **Windows programs** do not, so a small program of our own (`windows/look.c`) runs beside them, inside
+  their own Windows folder, and reads their buttons, fields, lists, trees and tabs.
+- **Games and programs that draw everything themselves** are read from their pixels, on this computer, by
+  [RapidOCR](https://github.com/RapidAI/RapidOCR). Only the parts that changed are read again, and only
+  while an agent is working.
+- **News with every answer.** Each answer says what happened since the agent's last step: windows and
+  dialogs with their text, notifications, crashes, failed services, errors and finished jobs. The `events`
+  action and `/run/agentd/events.jsonl` have all of it, and `wait_for` can wait for one.
+- **Pictures when looks matter.** `screen_shot` takes the whole screen, one window or one spot, and
+  `screen_watch` several in a row to show movement.
+
+Text cannot describe 3D scenes, photos or icons without a name; that is what the pictures are for. Text
+read from pixels can have mistakes, and only Latin and Chinese writing is read. Members of the `wheel`
+group can read `screen.txt`, which holds whatever is on the screen; password fields are left out.
+
 ## What makes agents fast here
 
 An agent spends most of its time waiting for its AI model, once per step
@@ -36,7 +59,7 @@ less reading:
   button is there.
 - **Terminals that stay open and background jobs.** `shell_session` and `job_start`.
 - **One look at the whole computer.** `overview`.
-- **A short list of tools.** Agents see the 18 most used ones; `find_actions` finds the rest and `batch`
+- **A short list of tools.** Agents see the 19 most used ones; `find_actions` finds the rest and `batch`
   runs them ([why](https://www.anthropic.com/research/advanced-tool-use)). Set `AGENTD_TOOLS=all` to
   offer every action as a tool.
 - **Try several ways at once.** `fork_create` copies a folder at almost no cost on Btrfs; `fork_keep`
@@ -54,10 +77,11 @@ Try it in a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and shar
 open `join-iso.cmd` on Windows. It makes `ZorvakOS.iso`. To make a new installer, run the "Build
 installer" workflow under Actions.
 
-**From Bazzite.** Install the KDE edition of Bazzite, then run this and restart:
+**From Bazzite.** Install the KDE edition of Bazzite, then run one of these and restart:
 
 ```bash
-sudo bootc switch ghcr.io/h3xada/zorvakos:latest
+sudo bootc switch ghcr.io/h3xada/zorvakos:latest          # AMD or Intel graphics
+sudo bootc switch ghcr.io/h3xada/zorvakos-nvidia:latest   # NVIDIA GTX 16, RTX 20 or newer
 ```
 
 ## Use an agent
@@ -109,7 +133,7 @@ What this cannot do:
 ```bash
 cd agentd
 python3 -m venv .venv
-.venv/bin/pip install -c ../build_files/constraints.txt -e ".[test]"
+.venv/bin/pip install -c ../build_files/constraints.txt -e ".[pixels,test]"
 .venv/bin/pytest
 ```
 

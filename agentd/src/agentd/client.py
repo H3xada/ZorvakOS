@@ -7,10 +7,17 @@ from .config import Config
 
 
 class AgentdError(RuntimeError):
-    pass
+    def __init__(self, message: str, news: list[str] | None = None):
+        super().__init__(message)
+        self.news = news or []
 
 
 def call(action: str, args: dict, agent: str, via: str) -> object:
+    return ask(action, args, agent, via)[0]
+
+
+def ask(action: str, args: dict, agent: str, via: str) -> tuple[object, list[str]]:
+    """The answer to an action, and what happened on the computer since this agent's last one."""
     path = str(Config().socket)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         try:
@@ -27,5 +34,5 @@ def call(action: str, args: dict, agent: str, via: str) -> object:
         raise AgentdError("agentd closed the connection without an answer")
     reply = json.loads(line)
     if not reply["ok"]:
-        raise AgentdError(reply["error"])
-    return reply["result"]
+        raise AgentdError(reply["error"], reply.get("news", []))
+    return reply["result"], reply.get("news", [])

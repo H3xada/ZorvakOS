@@ -1,11 +1,21 @@
+# bazzite for AMD and Intel graphics, bazzite-nvidia-open for NVIDIA
+ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
+
+# The program that reads Windows programs from the inside
+FROM quay.io/fedora/fedora:45 AS windows
+RUN dnf5 install -y mingw64-gcc
+COPY windows /windows
+RUN x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -s -o /look.exe /windows/look.c
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 COPY agentd /agentd
+COPY --from=windows /look.exe /look.exe
 
 # Base Image
-FROM ghcr.io/ublue-os/bazzite:stable
+FROM ${BASE_IMAGE}
 
 ### [IM]MUTABLE /opt
 ## Some bootable images, like Fedora, have /opt symlinked to /var/opt, in order to

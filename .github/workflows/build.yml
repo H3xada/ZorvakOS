@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y btrfs-progs python3-venv ripgrep rsync shellcheck
           python3 -m venv /tmp/venv
-          /tmp/venv/bin/pip install -c build_files/constraints.txt "./agentd[test]"
+          /tmp/venv/bin/pip install -c build_files/constraints.txt "./agentd[pixels,test]"
 
       - name: Check shell scripts
         run: |
@@ -56,8 +56,19 @@ jobs:
 
   build_push:
     needs: test
-    name: Build and push image
+    name: Build ${{ matrix.name }}
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: zorvakos # AMD and Intel graphics
+            base: ghcr.io/ublue-os/bazzite:stable
+          - name: zorvakos-nvidia
+            base: ghcr.io/ublue-os/bazzite-nvidia-open:stable
+    env:
+      IMAGE_NAME: ${{ matrix.name }}
+      BASE_IMAGE: ${{ matrix.base }}
 
     permissions:
       contents: read
@@ -80,13 +91,6 @@ jobs:
         run: |
           just check
 
-      - name: Image Name
-        id: image-name
-        run: |
-          IMAGE_NAME=$(just image_name)
-
-          echo "IMAGE_NAME=${IMAGE_NAME}" >> $GITHUB_ENV
-
       - name: Default Tag
         id: gen-default-tag
         run: |
@@ -98,7 +102,6 @@ jobs:
         run: |
           # Lowercase the image uri https://github.com/macbre/push-to-ghcr/issues/12
           echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> ${GITHUB_ENV}
-          echo "IMAGE_NAME=${IMAGE_NAME,,}" >> ${GITHUB_ENV}
 
       # This actually builds the container image
       - name: Build Image

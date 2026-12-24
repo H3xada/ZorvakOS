@@ -3,11 +3,17 @@
 kwin-mcp reads every control of a program, also those in closed menus, with a
 dozen questions for each. This asks only about what is on the screen, and only
 what an agent needs, which is several times faster and gives it less to read.
+
+Windows programs and programs that draw everything themselves describe nothing
+here. screen_watcher.py reads those in other ways and leaves what it found in a
+file, which is added to every answer.
 """
 
 import json
+import os
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import gi
 from kwin_mcp.accessibility import _kwin_windows, _resolve_app
@@ -25,6 +31,10 @@ MAX_DEPTH = 40
 MAX_CHANGES = 60
 SETTLE = 0.3  # seconds without a change that count as finished
 SETTLE_LIMIT = 3
+# Text read from pixels takes a moment longer to follow.
+SETTLE_PIXELS = 1.5
+PIXELS_AGE = 1.5  # seconds that text read from pixels counts as current
+PIXELS_WAIT = 5
 
 
 @dataclass
@@ -37,6 +47,8 @@ class Control:
     middle: tuple[int, int] | None
     text: str = ""
     value: float | None = None
+    area: tuple[int, int, int, int] | None = None  # x, y, width, height on the screen
+    window: str = ""
 
     @property
     def line(self) -> str:
@@ -64,7 +76,8 @@ def _read(element, depth: int, offset: tuple[int, int] | None) -> Control:
     if component is not None and offset is not None:
         area = component.get_extents(Atspi.CoordType.WINDOW)
         if area.width > 0 and area.height > 0:
-            control.middle = (area.x + area.width // 2 + offset[0], area.y + area.height // 2 + offset[1])
+            control.area = (area.x + offset[0], area.y + offset[1], area.width, area.height)
+            control.middle = (control.area[0] + area.width // 2, control.area[1] + area.height // 2)
     if "editable" in states or control.role in ("text", "entry", "terminal", "document text"):
         text = element.get_text_iface()
         if text is not None:
@@ -92,9 +105,47 @@ def _walk(element, depth: int, offset, hidden: bool, found: list[Control]) -> No
         pass  # it closed while being read
 
 
+def windows() -> list[dict]:
+    found, error = _kwin_windows()
+    if error:
+        raise RuntimeError(f"The desktop does not say which windows are open: {error}")
+    return found
+
+
+def others_file() -> Path:
+    return Path(os.environ["XDG_RUNTIME_DIR"]) / "zorvak-screen.json"
+
+
+def _others(app_name: str) -> dict[str, list[Control]]:
+    """What screen_watcher.py read in programs that describe nothing themselves."""
+    asked = time.time()
+    while True:
+        try:
+            seen = json.loads(others_file().read_text())
+        except (OSError, ValueError):
+            return {}
+        programs = {name: found for name, found in seen["programs"].items() if app_name.lower() in name.lower()}
+        pixels = any(name in seen["pixels"] for name in programs)
+        if not pixels or seen["checked"] > asked - PIXELS_AGE or time.time() - asked > PIXELS_WAIT:
+            break
+        time.sleep(0.1)
+    return {
+        name: [
+            Control(None, c["depth"], c["role"], c["name"], set(c["states"]), tuple(c["middle"]), c["text"],
+                    window=c["window"])
+            for c in found
+        ]
+        for name, found in programs.items()
+    }  # fmt: skip
+
+
 def read(app_name: str = "", hidden: bool = False) -> dict[str, list[Control]]:
     """The controls of every open program, or of those whose name has some text in it."""
-    windows, error = _kwin_windows()
+    return {**describing(app_name, hidden, *_kwin_windows()), **_others(app_name)}
+
+
+def describing(app_name: str, hidden: bool, windows: list[dict], error: str = "") -> dict[str, list[Control]]:
+    """The controls of the programs that describe them."""
     desktop = Atspi.get_desktop(0)
     programs: dict[str, list[Control]] = {}
     for index in range(desktop.get_child_count()):
@@ -106,7 +157,12 @@ def read(app_name: str = "", hidden: bool = False) -> dict[str, list[Control]]:
         _, places, tops = _resolve_app(program, windows, error)
         for top, place in zip(tops, places, strict=True):
             if top is not None:
+                # Chromium and programs made with Electron describe themselves once this is asked.
+                top.get_attributes()
+                start = len(controls)
                 _walk(top, 0, place.offset, hidden, controls)
+                for control in controls[start:]:
+                    control.window = place.window["id"] if place.window else ""
     return programs
 
 
@@ -115,8 +171,12 @@ def _telling(programs: dict[str, list[Control]]) -> list[Control]:
 
 
 def tree(app_name: str) -> str:
+    return as_text(read(app_name)) or "No open program shows any controls"
+
+
+def as_text(programs: dict[str, list[Control]]) -> str:
     lines = []
-    for name, controls in read(app_name).items():
+    for name, controls in programs.items():
         lines.append(f"{name}:")
         above: list[int] = []
         for control in controls:
@@ -125,7 +185,7 @@ def tree(app_name: str) -> str:
                     above.pop()
                 above.append(control.depth)
                 lines.append("  " * len(above) + control.line)
-    return "\n".join(lines) or "No open program shows any controls"
+    return "\n".join(lines)
 
 
 def _matching(query: str, programs: dict[str, list[Control]]) -> list[Control]:
@@ -141,6 +201,8 @@ def find(query: str, app_name: str) -> list[str]:
 
 
 def _pressing(control: Control) -> tuple[object, int] | None:
+    if control.element is None:
+        return None
     actions = control.element.get_action_iface()
     if actions is None:
         return None
@@ -174,7 +236,7 @@ def press(engine, name: str, app_name: str) -> dict:
         Atspi.Action.do_action(actions, index)
     else:
         engine.mouse_click(x=control.middle[0], y=control.middle[1])
-    return {"done": f"Pressed {control.line}", **_changes(before, app_name)}
+    return {"done": f"Pressed {control.line}", **_changes(before, app_name, control.element is None)}
 
 
 def fill(engine, name: str, text: str, app_name: str, submit: bool) -> dict:
@@ -198,16 +260,16 @@ def fill(engine, name: str, text: str, app_name: str, submit: bool) -> dict:
     (engine.keyboard_type if text.isascii() else engine.keyboard_type_unicode)(text=text)
     if submit:
         engine.keyboard_key(key="Return")
-    return {"done": f"Filled {field.line}", **_changes(before, app_name)}
+    return {"done": f"Filled {field.line}", **_changes(before, app_name, field.element is None)}
 
 
-def _changes(before: list[Control], app_name: str) -> dict:
+def _changes(before: list[Control], app_name: str, slow: bool) -> dict:
     """What is new and gone on the screen, once it has stopped changing. What only moved is left out."""
     started = quiet_since = time.monotonic()
     now = _telling(read(app_name))
     while time.monotonic() - started < SETTLE_LIMIT:
         # A window that is being replaced is briefly missing altogether.
-        if now and time.monotonic() - quiet_since >= SETTLE:
+        if now and time.monotonic() - quiet_since >= (SETTLE_PIXELS if slow else SETTLE):
             break
         time.sleep(0.05)
         latest = _telling(read(app_name))

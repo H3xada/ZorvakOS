@@ -107,7 +107,7 @@ printf '[Autologin]\nUser=tester\nSession=plasma\n' |
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
-check "picture of the screen" aictl screen shot --output "$out/desktop.png"
+check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
 edit() {
     aictl app open kwrite && aictl wait-for control "New File" --app-name kwrite --timeout 40 | has true &&
         aictl screen press "New File" --app-name kwrite
@@ -116,7 +116,7 @@ check "a program opens and a button is pressed by name" edit
 aictl screen tree --app-name kwrite > "$out/kwrite-tree.txt" 2>&1
 check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
-aictl screen shot --output "$out/kwrite.png" > /dev/null 2>&1
+aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
 
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
@@ -127,7 +127,28 @@ exe() {
 }
 check "a Windows .exe runs" exe
 sleep 5
-aictl screen shot --output "$out/exe.png" > /dev/null 2>&1
+aictl screen shot --output "$out/exe.jpg" > /dev/null 2>&1
+seen() { aictl wait-for control "$1" --timeout "${2:-30}" | has true; }
+check "a Windows program's button is read" seen "Update now"
+check "text a program draws itself is read" seen "Level 7 loaded" 60
+aictl screen tree > "$out/screen.txt" 2>&1
+press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Could not reach the server" < "$out/press-exe.txt"; }
+check "a Windows program's button is pressed and its message read" press_exe
+check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
+check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
+as_tester() { systemd-run --quiet --wait --user --machine=tester@ "$@"; }
+notification() { as_tester notify-send "Backup done" "All files are safe" && sleep 1 && aictl events | has "Backup done - All files are safe"; }
+check "notifications are news" notification
+crash() { as_tester bash -c 'kill -SEGV $$'; sleep 5; aictl events | has "Program crashed: "; }
+check "crashes are news" crash
+failing() { aictl service create zf 'exit 3'; sleep 2; aictl events | has "zf.service"; }
+check "failed services are news" failing
+watch() { aictl screen watch --seconds 1 --pictures 3 --app-name "Hello from" --output "$out/watch.jpg" && [[ -s $out/watch-3.jpg ]]; }
+check "several pictures of one window" watch
+check "a picture of one spot" aictl screen shot --area 0,0,400,300 --output "$out/spot.jpg"
+aictl events --count 200 > "$out/events.json"
+cp /run/agentd/screen.txt "$out/screen-live.txt"
+systemd-cgtop --batch --iterations=2 --depth=4 2> /dev/null | grep agentd > "$out/load.txt"
 cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
 aictl log --count 200 > "$out/actions.txt" 2>&1
 journalctl -b --no-pager > "$out/journal.txt"

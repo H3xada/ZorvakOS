@@ -17,6 +17,7 @@ from .actions import ALWAYS_ALLOWED, OWNER_ACTIONS, Actions, all_actions
 from .config import Config
 from .journal import Journal
 from .processes import Processes, Stopped
+from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 log = logging.getLogger("agentd")
@@ -27,7 +28,9 @@ class Service:
         config.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.journal = Journal(config.state)
         self.processes = Processes(config)
+        self.watch = Watch(config, self.processes)
         self.actions = Actions(config, self.journal, self.processes)
+        self.actions._news = self.watch.news
         self.actions._run_step = self._run
         self._known = all_actions()
 
@@ -35,7 +38,10 @@ class Service:
         if request["action"] == "adopt":
             return self._adopt(pid)
         caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
-        return self._run(request["action"], request.get("args", {}), caller)
+        self.watch.agent_works()
+        reply = self._run(request["action"], request.get("args", {}), caller)
+        news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
+        return {**reply, "news": news} if news else reply
 
     def _run(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
@@ -87,6 +93,15 @@ class Service:
             threading.Thread(target=hold.wait, daemon=True).start()
 
 
+def _reader(caller: dict) -> tuple:
+    """Tells agents apart: calls from one MCP server or one terminal are from the same agent."""
+    try:
+        session = os.getsid(caller["pid"])
+    except ProcessLookupError:
+        session = 0
+    return caller["agent"], session
+
+
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self) -> None:
         credentials = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
@@ -107,8 +122,8 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     request_queue_size = 64
 
     def __init__(self, config: Config):
-        self.service = Service(config)
         config.socket.parent.mkdir(parents=True, exist_ok=True)
+        self.service = Service(config)
         config.socket.unlink(missing_ok=True)
         previous = os.umask(0o177)
         try:
@@ -123,6 +138,7 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with Server(Config()) as server:
+        server.service.watch.start()
         log.info("agentd is ready")
         server.serve_forever()
 

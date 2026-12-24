@@ -3,18 +3,15 @@
 Reads one JSON request per line on stdin and answers each with one line.
 """
 
-import base64
 import json
 import os
-import re
 import sys
-from pathlib import Path
 
-from . import controls
+from . import controls, pictures
 
 METHODS = {
     "focus_window", "keyboard_key", "keyboard_type", "keyboard_type_unicode", "list_windows", "mouse_click",
-    "mouse_drag", "mouse_scroll", "screenshot",
+    "mouse_drag", "mouse_scroll",
 }  # fmt: skip
 
 CONTROLS = {
@@ -22,6 +19,7 @@ CONTROLS = {
     "find": lambda engine, args: controls.find(**args),
     "press": lambda engine, args: controls.press(engine, **args),
     "fill": lambda engine, args: controls.fill(engine, **args),
+    "pictures": lambda engine, args: pictures.take(controls.windows(), **args),
 }
 
 
@@ -31,13 +29,7 @@ def handle(engine, request: dict) -> dict:
         return {"answer": CONTROLS[method](engine, request["args"])}
     if method not in METHODS:
         raise ValueError(f"Unknown screen method: {method}")
-    text = getattr(engine, method)(**request["args"])
-    if method != "screenshot":
-        return {"text": text}
-    path = Path(re.search(r"Screenshot saved: (.+) \([\d.]+ KB\)", text).group(1))
-    image = base64.b64encode(path.read_bytes()).decode()
-    path.unlink()
-    return {"text": text.partition("\n")[2], "image_png_base64": image}
+    return {"text": getattr(engine, method)(**request["args"])}
 
 
 def main() -> None:

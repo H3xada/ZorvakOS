@@ -238,9 +238,25 @@ class Actions(MachineActions, WorkActions):
 
     # Screen
 
-    def screen_shot(self, max_edge: int = 1600) -> dict:
-        """Take a picture of the screen. The answer says how picture pixels map to click positions."""
-        return self._screen.call("screenshot", max_edge=max_edge)
+    def screen_shot(self, app_name: str = "", area: str = "", max_edge: int = 1600) -> dict:
+        """Take a picture: of the whole screen, of one program's window, or of an area such as "100,200,640,480".
+
+        A window is shown whole, also when others cover it. The answer says how
+        picture pixels map to click positions. Text is faster to get from screen_tree.
+        """
+        return self._pictures(1, 0, app_name, area, max_edge)
+
+    def screen_watch(self, seconds: float = 2, pictures: int = 4, app_name: str = "", area: str = "",
+                     max_edge: int = 1000) -> dict:  # fmt: skip
+        """See movement: take several pictures over some seconds, of the screen, one window or an area."""
+        if not (1 <= pictures <= 20 and 0 <= seconds <= 30):
+            raise ActionError("Take 1 to 20 pictures over at most 30 seconds")
+        return self._pictures(pictures, seconds, app_name, area, max_edge)
+
+    def _pictures(self, count: int, seconds: float, app_name: str, area: str, max_edge: int) -> dict:
+        place = [round(float(n)) for n in area.split(",")] if area else []
+        return self._screen.call("pictures", count=count, seconds=seconds, app_name=app_name, area=place,
+                                 max_edge=max_edge)["answer"]  # fmt: skip
 
     def screen_windows(self) -> str:
         """List open windows."""
@@ -255,7 +271,11 @@ class Actions(MachineActions, WorkActions):
         return self._screen.call("find", query=query, app_name=app_name)["answer"]
 
     def screen_tree(self, app_name: str = "") -> str:
-        """Read what is on the screen: the name, kind and click position of everything in open programs."""
+        """Read what is on the screen as text: the name, kind and click position of everything in open programs.
+
+        It also covers Windows programs, and text in games and other programs that
+        draw everything themselves. The file /run/agentd/screen.txt always has the same.
+        """
         return self._screen.call("tree", app_name=app_name)["answer"]
 
     def screen_press(self, name: str, app_name: str = "") -> dict:

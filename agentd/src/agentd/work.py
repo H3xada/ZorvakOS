@@ -30,6 +30,7 @@ class WorkActions(Base):
         self._sessions: dict[str, ShellSession] = {}
         self._session_lock = threading.Lock()
         self._run_step = None  # set by the service: carries out one logged action
+        self._news = None  # set by the service: what happens on this computer
 
     def batch(self, steps: list[dict], parallel: bool = False, stop_on_error: bool = True) -> list[dict]:
         """Do many actions in one call. This is the fastest way to work.
@@ -83,17 +84,18 @@ class WorkActions(Base):
         return "\n\n".join(f"{n}{_signature(actions[n])}\n{inspect.getdoc(actions[n])}" for n in best) or "Nothing found"
 
     def wait_for(self, kind: Literal["file", "file_gone", "port", "process_end", "service", "log", "job", "command",
-                                     "control", "control_gone"],
+                                     "control", "control_gone", "event"],
                  target: str, timeout: float = 60, app_name: str = "") -> dict:  # fmt: skip
         """Wait until something happens, and answer as soon as it does.
 
         The target is a path; a port or host:port that accepts connections; a
         process number; a service that is running; text that newly appears in
-        the system log; a job number; a command that succeeds; or the name of a
-        control on the screen, such as a button, that appears or goes away.
+        the system log; a job number; a command that succeeds; the name of a
+        control on the screen, such as a button, that appears or goes away; or
+        words of an event, such as a window title or a notification.
         """
         started = time.monotonic()
-        since = f"@{time.time():.6f}"
+        since, last_event = f"@{time.time():.6f}", self._news.last
         checks = {
             "file": lambda: self._path(target).exists(),
             "file_gone": lambda: not self._path(target).exists(),
@@ -107,8 +109,9 @@ class WorkActions(Base):
             "command": lambda: self._processes.run(["/bin/bash", "-c", target], timeout=30)["exit_code"] == 0,
             "control": lambda: bool(self.screen_find(target, app_name)),
             "control_gone": lambda: not self.screen_find(target, app_name),
+            "event": lambda: any(target.lower() in e["text"].lower() for e in self._news.after(last_event)),
         }  # fmt: skip
-        pause = 0.05 if kind in ("file", "file_gone", "port", "process_end", "job") else 0.25
+        pause = 0.05 if kind in ("file", "file_gone", "port", "process_end", "job", "event") else 0.25
         while True:
             if self._processes.stopped:
                 raise Stopped
@@ -117,6 +120,13 @@ class WorkActions(Base):
             if happened or waited >= timeout:
                 return {"happened": happened, "seconds": round(waited, 2)}
             time.sleep(pause)
+
+    def events(self, count: int = 50, contains: str = "") -> list[dict]:
+        """List what happened on this computer, latest last: windows, messages in them, notifications, crashes,
+        failed services, errors and finished jobs. What is new also comes with every answer.
+        """
+        found = [e for e in self._news.after(0) if contains.lower() in e["text"].lower()]
+        return found[-count:] if count > 0 else []
 
     def overview(self) -> dict:
         """See the whole computer in one call: system, person, disks, memory, network, problems, windows."""
@@ -199,7 +209,11 @@ class WorkActions(Base):
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             )  # fmt: skip
         self._jobs[self._id] = {"process": process, "command": command, "file": file, "started": time.time()}
+        threading.Thread(target=self._tell_end, args=(self._id, command, process), daemon=True).start()
         return {"job": self._id, "pid": process.pid}
+
+    def _tell_end(self, job: int, command: str, process: subprocess.Popen) -> None:
+        self._news.add(f"Job {job} ended with exit code {process.wait()}: {command[:100]}", "job")
 
     def _job(self, job: int) -> dict:
         if job not in self._jobs:

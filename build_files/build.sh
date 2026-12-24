@@ -17,7 +17,18 @@ python3 -m venv /usr/libexec/agentd
 /usr/libexec/agentd/bin/pip install --no-cache-dir -c /ctx/constraints.txt /tmp/agentd
 python3 -m venv --copies --system-site-packages /usr/libexec/agentd-screen
 /usr/libexec/agentd-screen/bin/pip install --no-cache-dir -c /ctx/constraints.txt "/tmp/agentd[screen]"
-/usr/libexec/agentd-screen/bin/python3 -c "import kwin_mcp.core, agentd.screen_helper"
+/usr/libexec/agentd-screen/bin/python3 -c "import kwin_mcp.core, agentd.screen_helper, agentd.screen_watcher"
+
+
+# Reads text off the pixels of games and other programs that describe nothing.
+# Its libraries are not ready for Fedora's own Python yet.
+dnf5 install -y python3.14
+python3.14 -m venv /usr/libexec/agentd-read
+/usr/libexec/agentd-read/bin/pip install --no-cache-dir -c /ctx/constraints.txt \
+    rapidocr onnxruntime opencv-python-headless
+/usr/libexec/agentd-read/bin/pip install --no-cache-dir --no-deps /tmp/agentd
+/usr/libexec/agentd-read/bin/python3 -c "from agentd.pixels import Reader; Reader()"
+install -D -m 0644 /ctx/look.exe /usr/share/zorvakos/look.exe
 
 chmod 0644 /etc/profile.d/zorvak-agents.sh /etc/codex/config.toml /etc/gemini-cli/settings.json
 ln -s /usr/libexec/agentd/bin/aictl /usr/libexec/agentd/bin/agentd-mcp /usr/bin/
