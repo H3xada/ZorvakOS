@@ -1,0 +1,26 @@
+diff --git a/rattle/docs/THREAT_MODEL_DETAILS.md b/rattle/docs/THREAT_MODEL_DETAILS.md
+index dde2a7e45..26f6f56af 100644
+--- a/rattle/docs/THREAT_MODEL_DETAILS.md
++++ b/rattle/docs/THREAT_MODEL_DETAILS.md
+@@ -243,7 +243,7 @@ The kernel has to act as Linux 6.18 intends. Other releases differ, as in loadin
+ 
+ Reading a clock runs Linux's own code inside the process, in the vDSO. We assume that it acts as the system call does, and uses at most 4088 bytes of stack.
+ 
+-No debugger or other tracer is attached, and no other process changes the process's memory, registers or stack limit. It never holds, tries to open or is sent a special file, such as its own memory in `/proc` or most devices. No proof checks that, and any path can be a link to one. No file server answers outside what the model allows. The process changes nothing in `/proc` or `/sys`, even by opening or reading a file. It doesn't write to or otherwise change a raw disk that is in use, or a file that stands in for one, and `SIGPIPE` isn't blocked at the start. No other process changes a file that backs a device, swap, mount or layer in use. A program can itself cause what we assume away, and no proof checks that. Our model of x86-64 and Linux has the other conditions, in `x86-model/x86-user/docs/CLAIM.md`.
++No debugger or other tracer is attached, and no other process changes the process's memory, registers or stack limit. It never holds, tries to open or is sent a special file, such as its own memory in `/proc` or most devices. No proof checks that, and any path can be a link to one. No file server answers outside what the model allows. The process changes nothing in `/proc` or `/sys`, even by opening or reading a file, except that it may write to a control group's `cgroup.kill`. It doesn't write to or otherwise change a raw disk that is in use, or a file that stands in for one, and `SIGPIPE` isn't blocked at the start. No other process changes a file that backs a device, swap, mount or layer in use. A program can itself cause what we assume away, and no proof checks that. Our model of x86-64 and Linux has the other conditions, in `x86-model/x86-user/docs/CLAIM.md`.
+ 
+ Descriptors 0, 1 and 2 are open when the process starts. Nothing checks that. If one is closed, a file that the program opens can take its number, so a print or a panic's message can land in that file, and a read of standard input can come from it.
+ 
+diff --git a/x86-model/x86-user/docs/CLAIM.md b/x86-model/x86-user/docs/CLAIM.md
+index 3092724f0..c1e8bb46d 100644
+--- a/x86-model/x86-user/docs/CLAIM.md
++++ b/x86-model/x86-user/docs/CLAIM.md
+@@ -185,7 +185,7 @@ Each of these shows as `WorldAction.unmodelled`. A process is not `Defined` if i
+ 
+ - **U1.** The process has a descriptor, inherited, opened, received or shared, of a kind not listed below, even through another file, or a call goes on with a closed one that has become such.
+   - A call tries to open such a file, or drops one that was sent to the process, and this is not harmless.
+-- **U2.** It has a `mem` of its address space open for writing, reaches that space by `process_vm_writev` with a number other than its own, or writes or changes a file in `/proc` or `/sys`, even through another file. This means Linux's file systems for these folders and those below, wherever mounted. It may write `comm`, `uid_map`, `gid_map`, `setgroups`, `timens_offsets`, `coredump_filter`, `clear_refs`, `oom_score_adj`, `loginuid`, `attr/*create`, AppArmor's `.access`, the files of pressure on `cpu`, `io`, `irq` and `memory`, and SELinux's `access`, `create`, `relabel`, `member`, `context` and `user`.
++- **U2.** It has a `mem` of its address space open for writing, reaches that space by `process_vm_writev` with a number other than its own, or writes or changes a file in `/proc` or `/sys`, even through another file. This means Linux's file systems for these folders and those below, wherever mounted. It may write `comm`, `uid_map`, `gid_map`, `setgroups`, `timens_offsets`, `coredump_filter`, `clear_refs`, `oom_score_adj`, `loginuid`, `attr/*create`, AppArmor's `.access`, the files of pressure on `cpu`, `io`, `irq` and `memory`, a control group's `cgroup.kill`, and SELinux's `access`, `create`, `relabel`, `member`, `context` and `user`.
+   - It writes or changes the contents or size of a block device or file that holds a mounted file system, serves as swap or backs another device in use.
+   - It sets up, changes or removes devices through a socket, and this is not harmless.
+ - **U3.** It maps a file that is in `/proc` or `/sys`, on `hugetlbfs` (segments included), on a `cramfs` read in place, or not a regular file that stores data. A fixed `mmap` that fails counts too if Linux rounds its size up to huge pages, of whatever size. It may map `/dev/zero` as above, and the `status` of SELinux, which ends where `read` does.

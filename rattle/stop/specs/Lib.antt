@@ -1,0 +1,74 @@
+-- What the emergency stop claims of its system calls.
+
+from Prim.Native.Nat use ℕ
+from Rattle.zorvak_stop.types use CREATE, FLAG, KILL, PAUSE, WRITE
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use request
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub OpensFlag : Exchange → Type 0
+OpensFlag call = call.request ≡ request "open" [ CREATE, 0x180 ] [ FLAG ]
+
+abbrev pub OpensKill : Exchange → Type 0
+OpensKill call = call.request ≡ request "open" [ WRITE, 0 ] [ KILL ]
+
+abbrev pub Pauses : Exchange → Type 0
+Pauses call = call.request ≡ request "nanosleep" [ 1, 0 ] [ PAUSE ]
+
+abbrev pub WritesOne : (file : ℕ) → Exchange → Type 0
+WritesOne file call = call.request ≡ request "write" [ file, 1 ] [ [ 49 ] ]
+
+abbrev pub Closes : (file : ℕ) → Exchange → Type 0
+Closes file call = call.request ≡ request "close" [ file ] []
+
+abbrev pub Fails : Exchange → Type 0
+Fails call = (error : ℕ) × (call.result ≡ negsuc error)
+
+-- Blocking agents: it creates the flag, and `ok` says whether that worked.
+abbrev pub Blocks : (ok : Bool) → List Exchange → Type 0
+Blocks false [ open ] = OpensFlag open × Fails open
+Blocks true [ open, close ] =
+    OpensFlag open × (file : ℕ) × (open.result ≡ pos file) × Closes file close
+Blocks _ _ = ⊥
+
+-- Ending what they run: it always tries, and `ok` says whether Linux took the "1".
+abbrev pub Kills : (ok : Bool) → List Exchange → Type 0
+Kills ok [ open ] = (ok ≡ false) × OpensKill open × Fails open
+Kills ok [ open, write, close ] =
+    OpensKill open × (file : ℕ) × (open.result ≡ pos file) × WritesOne file write × Closes file close
+    × (ok ≡ true → write.result ≡ pos 1)
+Kills _ _ = ⊥
+
+abbrev pub Adds : (List Exchange → Type 0) → (before after : List Exchange) → Type 0
+Adds Is before after = (own : List Exchange) × (after ≡ before ++ own) × Is own
+
+-- The whole run, in this order. Status 0 means that every step worked.
+pub record Stops (status : ℕ) (calls : List Exchange) : Type 0 where
+  pub blocked : Bool
+  pub killed : Bool
+  pub killed_again : Bool
+  pub blocking : List Exchange
+  pub killing : List Exchange
+  pub pause : Exchange
+  pub killing_again : List Exchange
+  pub are_all : calls ≡ ((blocking ++ killing) ++ [ pause ]) ++ killing_again
+  pub blocks : Blocks blocked blocking
+  pub kills : Kills killed killing
+  pub pauses : Pauses pause
+  pub kills_again : Kills killed_again killing_again
+  pub on_success : status ≡ 0 → (blocked ≡ true) × (killed ≡ true) × (killed_again ≡ true)
+
+-- At any moment, even if it is cut short, it has made no other kind of call.
+abbrev pub IsAllowed : Exchange → Type 0
+IsAllowed call =
+    OpensFlag call ⊎ OpensKill call ⊎ Pauses call
+    ⊎ ((file : ℕ) × WritesOne file call) ⊎ ((file : ℕ) × Closes file call)
+
+abbrev pub Allowed : List Exchange → Type 0
+Allowed [] = Unit {0}
+Allowed (call ∷ rest) = IsAllowed call × Allowed rest

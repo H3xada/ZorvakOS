@@ -9,3 +9,16 @@ system calls that a program makes. It relies on Rattle's
 processor, and says nothing about the rest of ZorvakOS.
 
 `build-toolchain.sh` builds the compiler from source, and the "Build Rattle" workflow runs it.
+
+## The emergency stop
+
+`stop/` blocks agents and ends everything that they started, without asking `agentd`, so it is meant to work
+while that service hangs. **It is a draft: it hasn't been compiled, proved or tested yet.** `stop/specs/Lib.antt`
+says what it should promise: whatever fails, it still tries every step, and status 0 means that every step worked.
+
+## Extensions to Rattle
+
+`extensions/cgroup-kill.patch` lets a program write to `cgroup.kill`. Rattle assumes that a program changes nothing
+in `/sys`, so without this, no theorem covers the stop. The patch changes that written assumption, not a proof. We
+argue that it is sound because this write only makes Linux send `SIGKILL` to the group's processes, and Rattle
+already allows a process to be killed at any time. Nothing checks that argument.

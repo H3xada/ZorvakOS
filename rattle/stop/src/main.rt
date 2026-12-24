@@ -1,0 +1,62 @@
+//! ZorvakOS's emergency stop. It blocks agents and ends everything that they started, without asking `agentd`,
+//! so it also works while that service hangs. It has to run as root.
+//!
+//! It exits with 0 only if every step worked. If one fails, it still does the others.
+
+#![targets("x86_64-linux")]
+
+use std::os::linux;
+
+/// While this file exists, `agentd` refuses to act for agents.
+const FLAG: [u8; 24] = *b"/var/lib/agentd/stopped\0";
+/// Linux ends every process in the agents' control group when "1" is written here.
+const KILL: [u8; 62] = *b"/sys/fs/cgroup/system.slice/agentd.service/agents/cgroup.kill\0";
+/// A quarter of a second: 0 seconds and 250,000,000 nanoseconds.
+const PAUSE: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0xb2, 0xe6, 0x0e, 0, 0, 0, 0];
+
+/// `O_WRONLY`, `O_CREAT`, `O_NOCTTY` and `O_CLOEXEC`
+const CREATE: u32 = 0x80141;
+/// `O_WRONLY`, `O_NOCTTY` and `O_CLOEXEC`
+const WRITE: u32 = 0x80101;
+
+#[never_panics]
+fn block() -> bool
+    requires io { specs.Allowed io.old }
+    always io { specs.Own specs.Allowed io.log }
+    ensures io { specs.Adds (specs.Blocks result) io.old io.new }
+{
+    let file = linux::open(&FLAG, CREATE, 0x180);
+    if file < 0 {
+        return false;
+    }
+    unsafe { linux::close(file as u32) };
+    true
+}
+
+#[never_panics]
+fn kill() -> bool
+    requires io { specs.Allowed io.old }
+    always io { specs.Own specs.Allowed io.log }
+    ensures io { specs.Adds (specs.Kills result) io.old io.new }
+{
+    let file = linux::open(&KILL, WRITE, 0);
+    if file < 0 {
+        return false;
+    }
+    let written = linux::write(file as u32, &[b'1']);
+    unsafe { linux::close(file as u32) };
+    written == 1
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Allowed io.log }
+    ensures io { specs.Stops result (specs.all_calls io.log) }
+{
+    let blocked = block();
+    let killed = kill();
+    // Something that `agentd` was just starting may have joined the group after the first time.
+    linux::nanosleep(Some(&PAUSE), None);
+    let killed_again = kill();
+    if blocked && killed && killed_again { 0 } else { 1 }
+}
