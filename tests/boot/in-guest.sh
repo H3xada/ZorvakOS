@@ -2,7 +2,9 @@
 # Runs as root inside the freshly started system, started by run.sh next to it.
 # Writes one PASS or FAIL line per check to results.txt in the folder given.
 out=$1
+date >> "$out/starts.txt"
 results=$out/results.txt
+rm -f "$results"
 export HOME=/root
 
 check() { # NAME COMMAND...
@@ -161,7 +163,7 @@ check "failed services are news" failing
 watch() { aictl screen watch --seconds 1 --pictures 3 --app-name "Hello from" --output "$out/watch.jpg" && [[ -s $out/watch-3.jpg ]]; }
 check "several pictures of one window" watch
 check "a picture of one spot" aictl screen shot --area 0,0,400,300 --output "$out/spot.jpg"
-aictl events --count 200 > "$out/events.json"
+aictl events --count 200 > "$out/events.txt"
 cp /run/agentd/screen.txt "$out/screen-live.txt"
 # What agentd costs, right after agents worked and once they have been quiet for a while.
 load() {
@@ -178,4 +180,6 @@ load "quiet" >> "$out/load.txt"
 cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
 aictl log --count 200 > "$out/actions.txt" 2>&1
 journalctl -b --no-pager > "$out/journal.txt"
+systemctl --failed --no-legend --plain > "$out/failed.txt"
+journalctl -b --no-pager -p warning | tail -n 80 > "$out/journal-end.txt"
 echo finished >> "$results"

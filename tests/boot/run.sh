@@ -11,6 +11,7 @@ cp "$here/in-guest.sh" "$work/files/"
 x86_64-w64-mingw32-gcc -mwindows -o "$work/files/hello.exe" "$here/hello.c"
 mkfs.ext4 -q -L ZTEST -d "$work/files" "$work/exchange.img" 512M
 
+# Bazzite may restart by itself after its first start; the test then begins anew.
 # systemd in the guest takes these from the virtual machine's firmware tables,
 # so the disk image is tested exactly as it was built.
 cat > "$work/unit" << 'UNIT'
@@ -30,9 +31,14 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
     -smbios "$(credential systemd.extra-unit.zorvak-test.service "$work/unit")" \
     -smbios "$(credential systemd.unit-dropin.sysinit.target "$work/dropin")" \
     -nic user,model=virtio-net-pci -device virtio-vga -device virtio-tablet -device virtio-keyboard \
-    -display none -serial "file:$output/serial.txt" -no-reboot || echo "The virtual machine did not end by itself"
+    -display none -serial "file:$output/serial.txt" || echo "The virtual machine did not end by itself"
 
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-cat "$output/results.txt" "$output/speed.txt" "$output/load.txt" "$output/first-status.txt"
+for file in starts results speed load first-status state console kwrite-tree browser screen press-exe events failed journal-end serial; do
+    [[ -s $output/$file.txt ]] || continue
+    echo "::group::$file"
+    tail -c 12000 "$output/$file.txt" | tr -d '\033\r'
+    echo "::endgroup::"
+done
 grep -qx finished "$output/results.txt" && ! grep -q '^FAIL' "$output/results.txt"
