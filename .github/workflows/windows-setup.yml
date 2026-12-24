@@ -7,10 +7,6 @@ on:
     paths: ["windows/installer/**", "tests/windows/**", ".github/workflows/windows-setup.yml"]
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
