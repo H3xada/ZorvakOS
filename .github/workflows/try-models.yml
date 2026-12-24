@@ -1,0 +1,83 @@
+---
+name: Try open models
+on:
+  push:
+    branches: [try-open-models]
+permissions:
+  contents: read
+concurrency:
+  group: try-models
+  cancel-in-progress: true
+jobs:
+  runner:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Look up every model in the catalogue
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -c build_files/constraints.txt ./agentd
+          /tmp/venv/bin/python - <<'P'
+          from agentd.models import CATALOG, _files, _source, GB
+          bad = 0
+          for name, model in CATALOG.items():
+              try:
+                  license, files = _files(*_source(name)[1])
+                  size = sum(f["size"] for f in files) / GB
+                  print(name, license, f"{size:.2f} GB, listed {model['size']}", [f["path"] for f in files])
+                  bad += license.lower() != model["license"].lower() or abs(size - model["size"]) > 0.1
+              except Exception as error:
+                  print(name, "FAILED", error); bad += 1
+          raise SystemExit(bad)
+          P
+        continue-on-error: true
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: /tmp/zorvak-llama
+          key: llama-${{ hashFiles('build_files/build-llama.sh') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build libvulkan-dev spirv-headers
+          sed -e '/^dnf5/d;/^packages/d' -e 's#/zorvak-llama#/tmp/zorvak-llama#g' build_files/build-llama.sh > /tmp/b.sh
+          bash /tmp/b.sh 2>&1 | tail -20
+      - uses: actions/upload-artifact@v4
+        with: {name: llama, path: /tmp/zorvak-llama, retention-days: 3}
+  try:
+    needs: runner
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [minicpm5-2b, qwen3.5-4b, qwen3.5-9b, gpt-oss-20b]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@v4
+        with: {name: llama, path: /tmp/zorvak-llama}
+      - name: Set it up as in ZorvakOS
+        run: |
+          sudo apt-get update && sudo apt-get install -y libvulkan1 ripgrep rsync btrfs-progs
+          sudo groupadd -f wheel && sudo usermod -aG wheel runner
+          sudo python3 -m venv /usr/libexec/agentd
+          sudo /usr/libexec/agentd/bin/pip install -q -c build_files/constraints.txt ./agentd
+          sudo ln -s /usr/libexec/agentd/bin/{aictl,zorvak-agent} /usr/bin/
+          sudo cp -r /tmp/zorvak-llama /usr/libexec/ && sudo chmod -R a+rX /usr/libexec/zorvak-llama
+          sudo chmod 0755 /usr/libexec/zorvak-llama/llama-server
+          # Artifacts keep no links, which only means some libraries are there more than once.
+          sudo install -m 0755 system_files/usr/libexec/zorvak-model /usr/libexec/
+          sudo install -m 0644 system_files/usr/lib/systemd/system/zorvak-model.service /etc/systemd/system/
+          sudo systemctl daemon-reload
+          sudo mkdir -p /var/home
+          sudo systemd-run --unit=agentd -p Delegate=yes -p DelegateSubgroup=supervisor -p RuntimeDirectory=agentd \
+            -p StateDirectory=agentd /usr/libexec/agentd/bin/agentd
+          sleep 3; sudo -u runner aictl status; df -h / ; free -m; nproc
+      - name: Download the model
+        run: time sudo -u runner aictl model install ${{ matrix.model }}
+      - name: Start it
+        run: |
+          time sudo -u runner aictl model start || { sudo journalctl -u zorvak-model --no-pager | tail -50; exit 1; }
+          sudo -u runner aictl model list | head -30; ls -la /run/zorvak-model
+      - name: Let it work
+        run: sudo -u runner python3 tests/models/try.py ${{ matrix.model }}
+      - if: always()
+        run: sudo journalctl -u zorvak-model --no-pager -o cat | grep -E "eval time|error|memory" | tail -40; free -m
