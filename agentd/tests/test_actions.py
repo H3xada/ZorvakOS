@@ -2,9 +2,11 @@ import os
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
+from agentd import processes
 from agentd.client import AgentdError
 
 from .conftest import needs_btrfs
@@ -193,3 +195,24 @@ def test_stop_reaches_detached_children_and_adopted_agents(call, home, server):
     assert agent.wait(5) == -9
     time.sleep(3)
     assert not (home / "escaped").exists()
+
+
+@pytest.mark.skipif("AGENTD_TEST_CGROUP" not in os.environ, reason="needs AGENTD_TEST_CGROUP")
+def test_a_persons_program_is_given_back_after_an_agent_used_it(server, config, monkeypatch):
+    own = Path("/proc/self/cgroup").read_text().rpartition("::")[2].strip().lstrip("/")
+    monkeypatch.setattr(processes, "CGROUPS", next(r for r in config.cgroup.parents if (r / own / "cgroup.procs").exists()
+                                                   and not (r.parent / "cgroup.procs").exists()))  # fmt: skip
+    persons = config.cgroup / "scope"
+    persons.mkdir()
+    shell = subprocess.Popen(["sleep", "60"])
+    (persons / "cgroup.procs").write_text(str(shell.pid))
+    agents = server.service.processes
+    former = agents.borrow(shell.pid)
+    assert former == persons and agents.contains(shell.pid)
+    persons.rmdir()  # as systemd does with one that became empty
+    agents.give_back(shell.pid, former)
+    assert not agents.contains(shell.pid)
+    agents.stop_all()
+    assert shell.poll() is None
+    shell.kill()
+    shell.wait()

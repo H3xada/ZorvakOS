@@ -19,7 +19,8 @@ from .base import ActionError
 
 VERSION = [0, 40, 0]  # of kitty's control protocol; what is used here has been there since
 END = b"\x1b\\"
-NAME, ENDED = "zorvak_name", "zorvak_ended"  # what a terminal remembers; terminal_watcher.py counts the second
+# What a terminal remembers; terminal_watcher.py sets the last two.
+NAME, ENDED, PRINTED = "zorvak_name", "zorvak_ended", "zorvak_printed"
 NOT_STARTED = 1.5  # seconds after which a command that did not start will not
 # Shells keep what this takes off the line, and Ctrl+Y brings it back.
 CLEAR_LINE = "\x05\x15"
@@ -58,6 +59,7 @@ class Terminal:
         self.command, self.exit_code = window["last_reported_cmdline"], window["last_cmd_exit_status"]
         self.name = window["user_vars"].get(NAME) or f"screen-{self.id}"
         self.ended = int(window["user_vars"].get(ENDED, 0))
+        self.printed = json.loads(window["user_vars"].get(PRINTED, "{}"))
         self.shown, self.os_window = shown, os_window
         self.programs = [" ".join(p["cmdline"] or []) for p in window["foreground_processes"]]
         self.shell = Path((window["cmdline"] or [""])[0]).name.lstrip("-")
@@ -172,7 +174,7 @@ class Terminals:
             if now is None:  # the shell ended, and its terminal with it
                 return {"output": "", "exit_code": None, "still_running": False}
             if now.ended > terminal.ended or (not starting and now.at_prompt):
-                return {"output": self.text(now, "last_cmd_output"), "exit_code": now.exit_code, "still_running": False}
+                return {"output": self._output(now), "exit_code": now.exit_code, "still_running": False}
             if starting and now.at_prompt and waited > min(NOT_STARTED, timeout):
                 # Nothing to run, such as a comment, or something the shell could not read.
                 return {"output": self.last_lines(now), "exit_code": None, "still_running": False}
@@ -180,6 +182,14 @@ class Terminals:
                 output = self.last_lines(now) if now.at_prompt else self.text(now, "last_cmd_output")
                 return {"output": output, "exit_code": None, "still_running": True}
             time.sleep(0.02 if waited < 1 else 0.1)
+
+    def _output(self, terminal: Terminal) -> str:
+        """Everything the last command printed; terminal_watcher.py says what kitty leaves out."""
+        last = terminal.printed.get("last", "")
+        if terminal.printed.get("only"):
+            return last
+        output = self.text(terminal, "last_cmd_output")
+        return output + ("" if terminal.printed.get("goes_on") else "\n") + last if last else output
 
     def last_lines(self, terminal: Terminal, count: int = 10) -> str:
         return "\n".join(self.text(terminal).rstrip().splitlines()[-count:])
