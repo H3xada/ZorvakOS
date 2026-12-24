@@ -1,7 +1,7 @@
 # Installing ZorvakOS
 
 > [!WARNING]
-> The newest installers install and start in a virtual machine, but cannot open `.exe` programs yet. Don't use
+> The newest installers install and start in a virtual machine. Don't use
 > `zorvakos-installer-7`: it was published before installers were tested by installing them.
 > ZorvakOS has not been tested on a real computer. Until that changes, use these steps only in a virtual
 > machine or on a computer you can erase.
@@ -51,7 +51,7 @@ It is not ready to use.
 
 ## From Bazzite
 
-The published system images can't open `.exe` programs yet either. Install the KDE edition of Bazzite, then run one of these and restart:
+Install the KDE edition of Bazzite, then run one of these and restart:
 
 ```bash
 sudo bootc switch ghcr.io/h3xada/zorvakos:latest          # AMD or Intel graphics
