@@ -29,16 +29,24 @@ sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/kitty.desk
 sed -i -e '/^Name\[/d' -e 's/^Name=Kate$/Name=ZorvakOS Editor/' -e 's/^Icon=kate$/Icon=zorvak-editor/' \
     -e 's/^Exec=kate/Exec=zorvak-editor/' /usr/share/applications/org.kde.kate.desktop
 grep -q '^Exec=zorvak-editor' /usr/share/applications/org.kde.kate.desktop
-plugin=/usr/lib64/qt6/plugins/kf6/ktexteditor/zorvakagents.so
-install -D -m 0755 /ctx/zorvakagents.so "$plugin"
-unresolved=$(ldd -r "$plugin" 2>&1 | grep -E 'not found|undefined symbol' || true)
-[[ -z $unresolved ]] || { echo "The editor's plugin does not fit this system: $unresolved"; exit 1; }
+install -D -m 0755 /ctx/zorvakagents.so /usr/lib64/qt6/plugins/kf6/ktexteditor/zorvakagents.so
 for shortcut in /usr/share/{applications,kglobalaccel}/org.kde.konsole.desktop; do
     if [[ -e $shortcut ]]; then sed -i '/^X-KDE-Shortcuts=/d' "$shortcut"; fi
 done
 cp /usr/share/applications/zorvak-terminal.desktop /usr/share/kglobalaccel/
 kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalApplication zorvak-terminal
 kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalService zorvak-terminal.desktop
+chmod 0755 /usr/bin/zorvak-editor /usr/bin/zorvak-terminal
+/ctx/check-editor.sh
+
+# ZorvakOS Files is Dolphin with our plugin in it. Everything that opens Dolphin
+# opens it with the plugin, and only our entry is in the menu.
+install -D -m 0755 /ctx/zorvakfiles.so /usr/lib64/qt6/plugins/generic/zorvakfiles.so
+sed -i -e 's/^Exec=dolphin/Exec=zorvak-files/' -e '/^\[Desktop Entry\]/a NoDisplay=true' \
+    /usr/share/applications/org.kde.dolphin.desktop
+grep -q '^Exec=zorvak-files' /usr/share/applications/org.kde.dolphin.desktop
+chmod 0755 /usr/bin/zorvak-files
+/ctx/check-files.sh
 
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
@@ -60,7 +68,23 @@ python3.14 -m venv /usr/libexec/agentd-read
 /usr/libexec/agentd-read/bin/python3 -c "from agentd.pixels import Reader; Reader()"
 install -D -m 0644 /ctx/look.exe /usr/share/zorvakos/look.exe
 
-chmod 0755 /usr/bin/zorvak-browser /usr/bin/zorvak-editor /usr/bin/zorvak-terminal
+# Proton runs Windows programs. Built in, the first one does not depend on
+# GitHub letting this computer download it.
+proton=GE-Proton11-17
+releases=https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$proton
+curl -fsSL --retry 5 -o "/tmp/$proton-x86_64.tar.gz" "$releases/$proton-x86_64.tar.gz"
+curl -fsSL --retry 5 "$releases/$proton-x86_64.sha512sum" | (cd /tmp && sha512sum -c -)
+mkdir -p /usr/share/zorvakos/proton
+tar -xzf "/tmp/$proton-x86_64.tar.gz" -C /usr/share/zorvakos/proton --strip-components=1 --no-same-owner
+rm "/tmp/$proton-x86_64.tar.gz"
+test -x /usr/share/zorvakos/proton/proton
+du -sh /usr/share/zorvakos/proton
+
+# Steam is there when someone opens it, not at every sign-in.
+rm -fv /etc/skel/.config/autostart/steam.desktop /etc/xdg/autostart/steam.desktop
+ls /etc/skel/.config/autostart /etc/xdg/autostart || true
+
+chmod 0755 /usr/bin/zorvak-browser
 chmod 0644 /etc/profile.d/zorvak-agents.sh /etc/codex/config.toml /etc/gemini-cli/settings.json
 ln -s /usr/libexec/agentd/bin/aictl /usr/libexec/agentd/bin/agentd-mcp /usr/bin/
 

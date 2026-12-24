@@ -2,7 +2,9 @@
 # Runs as root inside the freshly started system, started by run.sh next to it.
 # Writes one PASS or FAIL line per check to results.txt in the folder given.
 out=$1
+date >> "$out/starts.txt"
 results=$out/results.txt
+rm -f "$results"
 export HOME=/root
 
 check() { # NAME COMMAND...
@@ -55,8 +57,8 @@ service() {
 }
 check "service is created and undone" service
 firewall() {
-    aictl network firewall 8099/tcp open && firewall-cmd --list-ports | has 8099/tcp &&
-        aictl undo && ! firewall-cmd --list-ports | has 8099/tcp
+    aictl network firewall 899/tcp open && firewall-cmd --query-port=899/tcp &&
+        aictl undo && ! firewall-cmd --query-port=899/tcp
 }
 check "firewall opens and undoes" firewall
 user() { aictl user add zorvakuser --password zt-only-for-this-vm --admin && id zorvakuser | has wheel && aictl undo && ! id zorvakuser; }
@@ -161,6 +163,17 @@ check "an agent edits a file in the editor on the screen" editor
 sleep 2
 aictl screen shot --output "$out/editor.jpg" > /dev/null 2>&1
 
+# The files app.
+files() {
+    mkdir -p /var/home/tester/Documents && aictl files open /var/home/tester/shop.html | has '"/var/home/tester/shop.html"' &&
+        aictl files change copy shop.html --to /var/home/tester/Documents && [[ -f /var/home/tester/Documents/shop.html ]] &&
+        aictl undo && [[ ! -e /var/home/tester/Documents/shop.html ]] &&
+        aictl files command details | has details
+}
+check "the files app shows, copies and changes its view" files
+sleep 2
+aictl screen shot --output "$out/files.jpg" > /dev/null 2>&1
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe
@@ -179,7 +192,11 @@ press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Cou
 check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
-as_tester() { systemd-run --quiet --wait --user --machine=tester@ "$@"; }
+as_tester() {
+    local run
+    run=/run/user/$(id -u tester)
+    runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
+}
 notification() { as_tester notify-send "Backup done" "All files are safe" && sleep 1 && aictl events | has "Backup done - All files are safe"; }
 check "notifications are news" notification
 crash() { as_tester bash -c 'kill -SEGV $$'; sleep 5; aictl events | has "Program crashed: "; }
@@ -189,10 +206,28 @@ check "failed services are news" failing
 watch() { aictl screen watch --seconds 1 --pictures 3 --app-name "Hello from" --output "$out/watch.jpg" && [[ -s $out/watch-3.jpg ]]; }
 check "several pictures of one window" watch
 check "a picture of one spot" aictl screen shot --area 0,0,400,300 --output "$out/spot.jpg"
-aictl events --count 200 > "$out/events.json"
+aictl events --count 200 > "$out/events.txt"
 cp /run/agentd/screen.txt "$out/screen-live.txt"
-systemd-cgtop --batch --iterations=2 --depth=4 2> /dev/null | grep agentd > "$out/load.txt"
-cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
+# What agentd costs, right after agents worked and once they have been quiet for a while.
+load() {
+    local group used
+    group=/sys/fs/cgroup$(systemctl show -P ControlGroup agentd.service)
+    used=$(awk '/^usage_usec/ {print $2}' "$group/cpu.stat")
+    sleep 20
+    used=$(($(awk '/^usage_usec/ {print $2}' "$group/cpu.stat") - used))
+    echo "$1: $((used / 200000))% of one processor core, $(($(< "$group/memory.current") / 1048576)) MB with files, $(awk '/^anon / {print int($2 / 1048576)}' "$group/memory.stat") MB without"
+}
+# The desktop, the browser, the files app and a Windows program are open now.
+{ free -m; ps -eo rss,comm --sort=-rss | awk 'NR > 1 {used[$2] += $1} END {for (name in used) print int(used[name] / 1024) " MB " name}' |
+    sort -rn | head -n 25; } > "$out/memory.txt"
+# shellcheck disable=SC2009
+ps -eo pid,rss,cputimes,args --sort=-rss | grep -E "agentd|look.exe" | cut -c1-160 > "$out/processes.txt"
+load "after work" > "$out/load.txt"
+sleep 130
+load "quiet" >> "$out/load.txt"
+tail -n 40 /var/lib/agentd/apps/*.log > "$out/programs.txt" 2>&1
 aictl log --count 200 > "$out/actions.txt" 2>&1
 journalctl -b --no-pager > "$out/journal.txt"
+systemctl --failed --no-legend --plain > "$out/failed.txt"
+journalctl -b --no-pager -p warning | tail -n 80 > "$out/journal-end.txt"
 echo finished >> "$results"

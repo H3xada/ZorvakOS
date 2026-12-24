@@ -54,6 +54,22 @@ jobs:
           types: anaconda-iso
           additional-args: --use-librepo=True
 
+      # Installs on an empty disk in a virtual machine and starts from that.
+      - name: Try the installer
+        env:
+          OUTPUT: ${{ steps.build.outputs.output-directory }}
+        run: |
+          sudo chown -R "$USER" "$OUTPUT"
+          sudo podman rmi --all --force > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 ovmf qemu-system-x86
+          sudo chmod 0666 /dev/kvm
+          iso=$(find "$OUTPUT" -name '*.iso' -print -quit)
+          tests/boot/install.sh "$iso" "$RUNNER_TEMP/installed.qcow2"
+          CHECKS=installed.sh TIME_LIMIT=1200 tests/boot/run.sh "$RUNNER_TEMP/installed.qcow2" "$PWD/boot-output"
+          grep -F "$IMAGE" boot-output/image.txt
+          rm "$RUNNER_TEMP/installed.qcow2"
+
       # A private repository on the free plan may keep only 500 MB of workflow
       # files. Release files have no such limit, but each must be under 2 GiB.
       - name: Publish the ISO in parts

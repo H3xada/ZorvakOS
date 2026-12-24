@@ -142,6 +142,7 @@ def main() -> None:
         server.service.watch.start()
         server.service.actions._follow_browser()
         server.service.actions._follow_apps()
+        server.service.actions._follow_files()
         log.info("agentd is ready")
         server.serve_forever()
 

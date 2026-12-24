@@ -5,6 +5,7 @@ import json
 import pwd
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Literal
 
@@ -106,7 +107,8 @@ class MachineActions(Base):
 
     def device_list(self) -> str:
         """List the hardware and the driver each device uses."""
-        return f"{system('lspci', '-k')}\n\n{system('lsusb')}"
+        usb = subprocess.run(["lsusb"], capture_output=True, text=True).stdout  # fails when there is none
+        return f"{system('lspci', '-k')}\n\n{usb}".strip()
 
     # System packages
 
@@ -296,10 +298,12 @@ class MachineActions(Base):
         if not re.fullmatch(r"\d+(-\d+)?/(tcp|udp)", port):
             raise ActionError("Write the port like 8080/tcp")
         flag = f"--{'add' if operation == 'open' else 'remove'}-port={port}"
-        was_open = port in system("firewall-cmd", "--list-ports").split()
+        # Asked this way it also knows ports that are open as part of a range.
+        was_open = subprocess.run(["firewall-cmd", "--quiet", f"--query-port={port}"]).returncode == 0
+        if was_open == (operation == "open"):
+            return f"{port} was already {'open' if was_open else 'closed'}"
         system("firewall-cmd", flag)
         system("firewall-cmd", "--permanent", flag)
-        if was_open != (operation == "open"):
-            self._reversible(f"{operation} {port}", "network_firewall", port=port,
-                             operation="close" if operation == "open" else "open")  # fmt: skip
+        self._reversible(f"{operation} {port}", "network_firewall", port=port,
+                         operation="close" if operation == "open" else "open")  # fmt: skip
         return f"{port}: {operation} done"

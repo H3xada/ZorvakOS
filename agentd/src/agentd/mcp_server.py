@@ -36,6 +36,8 @@ Work in few steps:
 - To work together with the person, use shell_session with on_screen, and through batch editor_open,
   editor_read and editor_edit: they see it live and can type too. For your own work, shell_run and
   file_edit are faster.
+- To show the person files, or to work with them on phones, network folders and in the trash, use
+  files_open and the other files actions, through batch. They control the files app from the inside.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
@@ -59,6 +61,7 @@ READ_ONLY = {
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
     "browser_picture", "shell_list", "shell_read", "editor_list", "editor_read",
+    "files_read", "files_commands",
 }  # fmt: skip
 
 

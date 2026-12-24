@@ -35,12 +35,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y btrfs-progs python3-venv ripgrep rsync shellcheck
+          sudo apt-get install -y --no-install-recommends cmake dbus-daemon dolphin g++ kio-extras libkf6i18n-dev \
+            libkf6kio-dev libkf6xmlgui-dev ninja-build
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install -c build_files/constraints.txt "./agentd[pixels,test]"
 
+      - name: Install the files app's plugin
+        run: |
+          cmake -S files -B /tmp/files -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/files
+          sudo cmake --install /tmp/files
+
       - name: Check shell scripts
         run: |
-          shellcheck build_files/build.sh system_files/usr/libexec/* tests/boot/*.sh
+          shellcheck build_files/*.sh system_files/usr/libexec/* system_files/usr/bin/* tests/boot/*.sh
           shellcheck --shell=bash system_files/etc/profile.d/*.sh
 
       # As root, on real Btrfs and in a real cgroup, so undo and stop are tested for real.
@@ -51,7 +59,7 @@ jobs:
           sudo mkdir /mnt/btrfs /sys/fs/cgroup/agentd-test
           sudo mount -o loop /tmp/btrfs.img /mnt/btrfs
           cd agentd
-          sudo AGENTD_TEST_BTRFS=/mnt/btrfs AGENTD_TEST_CGROUP=/sys/fs/cgroup/agentd-test \
+          sudo AGENTD_TEST_FILES=1 AGENTD_TEST_BTRFS=/mnt/btrfs AGENTD_TEST_CGROUP=/sys/fs/cgroup/agentd-test \
             /tmp/venv/bin/pytest -v
 
   build_push:

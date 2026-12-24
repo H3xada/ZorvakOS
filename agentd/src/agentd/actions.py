@@ -3,8 +3,8 @@
 Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, programs, the screen, settings and
-the owner's controls; web.py the browser, apps.py the terminal and editor that people see, machine.py
-the layers under the desktop, and work.py what makes agents need fewer steps.
+the owner's controls; web.py the browser, apps.py the terminal and editor that people see, files.py the
+file manager, machine.py the layers under the desktop, and work.py what makes agents need fewer steps.
 """
 
 import base64
@@ -18,11 +18,13 @@ from typing import Literal
 from .apps import AppActions
 from .base import ActionError, system
 from .desktop import find_desktop
+from .files import FilesActions
 from .machine import MachineActions
 from .screen import Screen
 from .web import WebActions
 from .work import WorkActions
 
+PROTON = "/usr/share/zorvakos/proton"
 PREFIXES = ".local/share/agentd/prefixes"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
@@ -31,7 +33,7 @@ OWNER_ACTIONS = {"undo", "restore", "resume"}
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
-class Actions(MachineActions, WorkActions, WebActions, AppActions):
+class Actions(MachineActions, WorkActions, WebActions, AppActions, FilesActions):
     def __init__(self, *args):
         super().__init__(*args)
         self._screen = Screen(self._processes)
@@ -194,7 +196,7 @@ class Actions(MachineActions, WorkActions, WebActions, AppActions):
 
         Each prefix is a separate Windows folder with its own C: drive. Use the
         same prefix for an installer and the program it installs. The first run
-        downloads Proton. Creates a restore point first.
+        takes longer, because it downloads what Proton runs in. Creates a restore point first.
         """
         target = self._path(path)
         if not target.is_file():
@@ -202,10 +204,10 @@ class Actions(MachineActions, WorkActions, WebActions, AppActions):
         folder = self._prefix(prefix)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        started = self._open_in_desktop(
-            ["umu-run", str(target), *(arguments or [])],
-            {"WINEPREFIX": str(folder), "GAMEID": "umu-default"},
-        )
+        env = {"WINEPREFIX": str(folder), "GAMEID": "umu-default"}
+        if Path(PROTON).is_dir():
+            env["PROTONPATH"] = PROTON
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], env)
         return {**started, "c_drive": str(folder / "drive_c")}
 
     def exe_prefixes(self) -> list[str]:
@@ -449,7 +451,7 @@ def all_actions() -> dict[str, object]:
     """Every action by name, grouped the way they are written."""
     return {
         name: function
-        for group in (Actions, WebActions, AppActions, MachineActions, WorkActions)
+        for group in (Actions, WebActions, AppActions, FilesActions, MachineActions, WorkActions)
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

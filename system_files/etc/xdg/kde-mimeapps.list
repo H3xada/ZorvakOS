@@ -1,4 +1,5 @@
 [Default Applications]
+inode/directory=zorvak-files.desktop
 text/html=zorvak-browser.desktop
 application/xhtml+xml=zorvak-browser.desktop
 x-scheme-handler/http=zorvak-browser.desktop
