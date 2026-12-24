@@ -8,6 +8,8 @@ env:
   IMAGE: ghcr.io/h3xada/zorvakos:latest # output of build.yml, keep in sync
   # Newer builders look for a "bazzite" package source and stop: osbuild/image-builder issue 2866.
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8"
+  # Supplies the packages the installer itself is made of; the builder finds no usable package source in Bazzite.
+  TOOLS_IMAGE: quay.io/fedora/fedora-bootc:45
 
 concurrency:
   group: ${{ github.workflow }}
@@ -36,6 +38,9 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
 
+      - name: Get the installer's packages
+        run: sudo podman pull "$TOOLS_IMAGE"
+
       - name: Build the ISO
         id: build
         uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
@@ -44,7 +49,7 @@ jobs:
           config-file: ./disk_config/iso.toml
           image: ${{ env.IMAGE }}
           types: anaconda-iso
-          additional-args: --use-librepo=True
+          additional-args: --use-librepo=True --build-container ${{ env.TOOLS_IMAGE }}
 
       # A private repository on the free plan may keep only 500 MB of workflow
       # files. Release files have no such limit, but each must be under 2 GiB.
