@@ -73,7 +73,7 @@ less reading:
 Try it in a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and share no folders with it.
 
 **From the installer.** Open the newest installer under
-[Releases](https://github.com/H3xada/ZorvakOS/releases), download all of its files into one folder, and
+[Releases](https://github.com/H3xada/ZorvakOS/releases) for your graphics, download all of its files into one folder, and
 open `join-iso.cmd` on Windows. It makes `ZorvakOS.iso`. To make a new installer, run the "Build
 installer" workflow under Actions.
 

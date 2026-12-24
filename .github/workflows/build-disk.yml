@@ -3,20 +3,26 @@ name: Build installer
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: zorvakos is for AMD and Intel graphics
+        type: choice
+        options: [zorvakos, zorvakos-nvidia]
 
 env:
-  IMAGE: ghcr.io/h3xada/zorvakos:latest # output of build.yml, keep in sync
+  IMAGE: ghcr.io/h3xada/${{ inputs.version }}:latest # output of build.yml, keep in sync
   # Newer builders look for a "bazzite" package source and stop: osbuild/image-builder issue 2866.
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8"
+  TOOLS_IMAGE: localhost/installer-tools
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ inputs.version }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build installer
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04 # on 26.04 AppArmor stops the image builder
     permissions:
       contents: write
       packages: read
@@ -36,6 +42,18 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
 
+      # The installer program is made of Fedora's packages. The builder looks for
+      # package sources only in /etc, and Fedora 45 keeps them in /usr/share.
+      - name: Prepare the installer's package sources
+        run: |
+          sudo podman build --tag "$TOOLS_IMAGE" - << 'EOF'
+          FROM quay.io/fedora/fedora-bootc:45
+          RUN cp -vn /usr/share/dnf5/repos.d/*.repo /etc/yum.repos.d/
+          EOF
+
+      - name: Keep the installed system on the same version
+        run: sed -i "s|ghcr.io/h3xada/zorvakos:latest|$IMAGE|" disk_config/iso.toml
+
       - name: Build the ISO
         id: build
         uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
@@ -44,7 +62,7 @@ jobs:
           config-file: ./disk_config/iso.toml
           image: ${{ env.IMAGE }}
           types: anaconda-iso
-          additional-args: --use-librepo=True
+          additional-args: --use-librepo=True --build-container ${{ env.TOOLS_IMAGE }}
 
       # A private repository on the free plan may keep only 500 MB of workflow
       # files. Release files have no such limit, but each must be under 2 GiB.
@@ -52,7 +70,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: installer-${{ github.run_number }}
+          NAME: ${{ inputs.version == 'zorvakos' && 'ZorvakOS (AMD and Intel)' || 'ZorvakOS (NVIDIA)' }}
+          TAG: ${{ inputs.version }}-installer-${{ github.run_number }}
           OUTPUT: ${{ steps.build.outputs.output-directory }}
         run: |
           set -euo pipefail
@@ -65,7 +84,7 @@ jobs:
           names=$(seq -f 'ZorvakOS.iso.%02g' -s + 0 $((parts - 1)))
           sed -e "s/@PARTS@/$names/" -e "s/@SUM@/$sum/" disk_config/join-iso.cmd | sed 's/$/\r/' > join-iso.cmd
 
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "ZorvakOS installer $GITHUB_RUN_NUMBER" \
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "$NAME installer $GITHUB_RUN_NUMBER" \
             --notes "Download every file below into one folder, then open join-iso.cmd on Windows. It makes ZorvakOS.iso and checks it. SHA-256: $sum" \
             join-iso.cmd
           export TAG
