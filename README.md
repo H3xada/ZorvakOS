@@ -15,7 +15,7 @@
   <img src="docs/images/desktop.png" width="840" alt="The black and red ZorvakOS desktop. A panel lists what the agent did, with an Undo button and a Kill all agents button.">
 </p>
 
-<p align="center"><sub>The new desktop, called Shadow, in a test session. It is not in the published system yet.</sub></p>
+<p align="center"><sub>The ZorvakOS desktop, called Shadow, in a test session.</sub></p>
 
 > [!WARNING]
 > ZorvakOS is an early test version. Don't install it on a computer you need.
@@ -43,21 +43,18 @@ It is free and open source, for anyone to use or change.
 | **Settings** | **Store** |
 | <img src="docs/images/settings.png" width="400" alt="Settings app open on the Look page, with colors and backgrounds"> | <img src="docs/images/store.png" width="400" alt="Store app listing Linux and Windows programs with Install buttons"> |
 
-These are real pictures from test sessions. The apps are in the published system. The Shadow look is **not yet**:
-what you get today is the standard KDE desktop.
+These are real pictures from test sessions.
 
 ## What works today
 
 | Status | What |
 | --- | --- |
-| ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and reading what is in it, the browser, files, settings and store apps, and news about notifications, crashes and failed services |
-| 🔧 **Failed, being fixed** | Agents working in the terminal app, and installing Windows programs from the store |
-| 📦 **Tested, not published yet** | The Shadow desktop |
-| ❔ **Not tested yet** | Real computers, joining Wi-Fi, and agents working in the text editor |
+| ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, the Shadow desktop, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and pressing its button, installing one from the store, the browser, files, terminal, editor, settings and store apps, and news about notifications, crashes and failed services |
+| ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
-This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51660563919) on 24 December
-2026: 41 checks passed and 7 failed. Newer runs are under
-[Actions](https://github.com/H3xada/ZorvakOS/actions).
+This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51675240893) on 24 December
+2026: 55 of 56 checks passed. The one that failed, about stopping an agent while only its own terminal is open,
+is being looked at. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 

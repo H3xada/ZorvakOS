@@ -192,11 +192,12 @@ aictl screen shot --output "$out/terminal.jpg" > /dev/null 2>&1
 typed() { aictl screen focus zorvak-terminal; aictl screen type "ls /nowhere-at-all" && aictl screen key Return && aictl wait-for event nowhere-at-all --timeout 10; aictl events | has "ls /nowhere-at-all"; }
 check "what is typed in the terminal and fails is news" typed
 stop_terminal() {
-    aictl shell session work --command 'sleep 8888' --timeout 1 && aictl stop && sleep 1 && ! pgrep -f '^sleep 8888' && pgrep -u tester kitty
+    aictl shell session other --on-screen --command true && aictl shell session work --command 'sleep 8888' --timeout 1 &&
+        pgrep -f '^sleep 8888' && aictl stop && sleep 1 && ! pgrep -f '^sleep 8888'
     local ended=$?
-    aictl resume && return "$ended"
+    aictl resume && aictl shell list | has '"name": "other"' && return "$ended"
 }
-check "stop ends an agent's command in a terminal but not the terminal program" stop_terminal
+check "stop ends an agent's command in a terminal but leaves the other terminals" stop_terminal
 editor() {
     printf 'one\ntwo\n' > /var/home/tester/notes.txt && chown tester: /var/home/tester/notes.txt &&
         aictl editor open --path /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
