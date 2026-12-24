@@ -63,7 +63,7 @@ READ_ONLY = {
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
     "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
-    "files_read", "files_commands",
+    "files_read", "files_commands", "model_list",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
 }  # fmt: skip
 
@@ -115,10 +115,11 @@ def _told(news: list[str]) -> list[str]:
     return ["Since your last step:\n" + "\n".join(f"- {line}" for line in news)] if news else []
 
 
-def build() -> MCPServer:
+def build(names: list[str] | None = None) -> MCPServer:
     server = MCPServer("zorvakos", instructions=INSTRUCTIONS)
     actions = all_actions()
-    names = [n for n in actions if n != "resume"] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
+    if names is None:
+        names = [n for n in actions if n != "resume"] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
     for name in names:
         function = actions[name]
         server.add_tool(

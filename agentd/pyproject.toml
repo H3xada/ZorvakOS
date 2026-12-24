@@ -19,6 +19,7 @@ test = ["pytest"]
 agentd = "agentd.daemon:main"
 agentd-mcp = "agentd.mcp_server:main"
 aictl = "agentd.cli:main"
+zorvak-agent = "agentd.local_agent:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

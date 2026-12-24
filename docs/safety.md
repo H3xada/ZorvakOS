@@ -14,6 +14,7 @@
   points. In a virtual machine, take a snapshot from outside; that one is out of its reach.
 - Undoing a command or a Windows program puts home folders and `/etc` back to how they were before it.
   Your own changes there since then go too. A restore point is made first, so you can go forward again.
+- Undoing the removal of an AI model downloads it again.
 - Formatting a disk cannot be undone.
 - Undo does not cover the rest of `/var`, system updates (use `aictl system rollback`), or anything that
   left the computer, such as a sent message.

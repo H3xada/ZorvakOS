@@ -18,6 +18,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
+| Open AI models | `model`: download, choose, start and remove models that run on this computer |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
@@ -45,6 +46,48 @@ tools by itself and runs under the stop button. Any other agent can use the MCP 
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.
+
+## Open models
+
+`zorvak-agent` is an agent of our own for open AI models. It is in the menu as ZorvakOS Agent, and works in a
+terminal too:
+
+```bash
+zorvak-agent                              # talk with it; the first time, it lets you choose a model
+zorvak-agent "make a folder for my taxes" # --once ends it after the task
+zorvak-agent --choose                     # choose another model for this computer
+```
+
+**On this computer.** [llama.cpp](https://github.com/ggml-org/llama.cpp) runs the model, on AMD, Intel and NVIDIA
+graphics cards or on the processor. What you ask and what the model reads then stays on the computer. Nothing is downloaded
+before you choose, and after ten quiet minutes the model gives its memory back.
+
+| Model | Download | Made for | License |
+| --- | --- | --- | --- |
+| MiniCPM5 2B | 1.6 GB | Computers with little memory | Apache 2.0 |
+| Qwen3.5 4B | 2.7 GB | Ordinary laptops with 8 GB of memory | Apache 2.0 |
+| Qwen3.5 9B | 5.7 GB | Graphics cards with 8 GB | Apache 2.0 |
+| gpt-oss 20B | 11.6 GB | Graphics cards with 16 GB | Apache 2.0 |
+| Qwen3.8 27B | 16.6 GB | Graphics cards with 24 GB | Apache 2.0 |
+
+Any other GGUF model on Hugging Face works by its address, if llama.cpp knows its kind:
+`aictl model install owner/name:Q4_K_M`. `aictl model --help` shows the rest.
+
+**On another program or server.** Everything that speaks the OpenAI chat protocol can be used, such as Ollama,
+LM Studio, vLLM or a hosted service. The key is asked for, and kept in a file only you can read.
+
+```bash
+zorvak-agent --server http://localhost:11434/v1 --model qwen3.5:9b
+zorvak-agent --local                      # back to the model on this computer
+```
+
+Good to know:
+
+- It asks before each step that changes something. `--yes` turns that off.
+- Small models make more mistakes than large ones, and are slow without a graphics card.
+- The model runs apart from the system, without a network and without sight of your files. Only the agent acts,
+  through the same actions, log, undo and stop button as every other agent.
+- Models on this computer work with text only. With `--pictures`, a server's model can look at the screen too.
 
 ## Seeing without screenshots
 
