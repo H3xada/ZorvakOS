@@ -38,35 +38,37 @@ if (-not $Command) {
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $automation = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]
-# The controls of ZorvakOS Setup by name, used as a person would: press, fill, read.
-function Window {
+# The controls of ZorvakOS Setup by the words on them, used as a person would: press, fill, choose, read.
+$types = [System.Windows.Automation.ControlType]
+function All {
     $named = New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, 'ZorvakOS Setup'
-    $automation::RootElement.FindFirst($scope::Children, $named)
+    foreach ($window in $automation::RootElement.FindAll($scope::Children, $named)) {
+        $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    }
 }
-function Find($id) {
-    $window = Window
-    if ($window) { $window.FindFirst($scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition $automation::AutomationIdProperty, $id)) }
+function Use($control, $pattern) { $control.GetCurrentPattern(([type]"System.Windows.Automation.$pattern")::Pattern) }
+function Press($text) {
+    $button = All | Where-Object { $_.Current.ControlType -eq $types::Button -and $_.Current.Name -eq $text } | Select-Object -First 1
+    if (-not $button) { throw "no button $text" }
+    if (-not $button.Current.IsEnabled) { throw "$text cannot be pressed" }
+    (Use $button InvokePattern).Invoke()
 }
-function Press($id) {
-    $button = Find $id
-    if (-not $button) { throw "no button $id" }
-    if (-not $button.Current.IsEnabled) { throw "$id cannot be pressed" }
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+# Fields are counted from the top, from 0.
+function Fill($number, $text) {
+    $field = @(All | Where-Object { $_.Current.ClassName -match '\.EDIT\.' })[$number]
+    (Use $field ValuePattern).SetValue($text)
 }
-function Fill($id, $text) { (Find $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
-function Choose($id, $text) {
-    $box = Find $id
-    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+function Choose($text) {
+    $box = All | Where-Object { $_.Current.ControlType -eq $types::ComboBox } | Select-Object -First 1
+    (Use $box ExpandCollapsePattern).Expand()
     Start-Sleep 1
     $item = $box.FindFirst($scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, $text))
-    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    (Use $item SelectionItemPattern).Select()
+    (Use $box ExpandCollapsePattern).Collapse()
 }
 function Page {
-    $window = Window
-    if (-not $window) { return 'closed' }
-    $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
-        Where-Object { $_.Current.AutomationId -match '^[a-zA-Z]+$' } | ForEach-Object { $_.Current.AutomationId + ': ' + $_.Current.Name }
+    $lines = All | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + '|' + ($_.Current.Name -replace '\s+', ' ') }
+    if ($lines) { $lines } else { 'closed' }
 }
 
 try { $text = . $Command 2>&1 | Out-String -Width 300 } catch { $text = "ERROR $_" }

@@ -294,8 +294,25 @@ def layout():
                         "ForEach-Object { \"$($_.Offset) $($_.Size) $($_.GptType) $($_.DriveLetter)\" }; bcdedit /enum firmware | Select-String 'description|ZorvakOS'")
 
 
+# What the test calls the things in the window, and the words a person sees on them.
+BUTTONS = {"next": "Continue", "firmware": "Restart into firmware settings", "look": "Look again", "again": "Try again",
+           "download": "Download", "erase": "Erase and install", "keep": "Keep Windows"}
+TEXTS = {"problem": "This did not work", "last": "is given back"}
+
+
 def page():
-    return COMMANDS.run("Page", needed=False, minutes=0.5) or "Windows does not answer"
+    """What the window shows: one line for each control, with the test's name for it where there is one."""
+    text = COMMANDS.run("Page", needed=False, minutes=0.5) or "Windows does not answer"
+    lines = text.splitlines()
+    for name, words in BUTTONS.items():
+        lines = [f"{name}: {line}" if line == f"Button|{words}" else line for line in lines]
+    for name, words in TEXTS.items():
+        lines = [f"{name}: {line}" if line.startswith("Text|") and words in line else line for line in lines]
+    return "\n".join(lines)
+
+
+def press(name, **options):
+    return COMMANDS.run(f"Press '{BUTTONS[name]}'", **options)
 
 
 def wait_page(*wanted, minutes=3):
@@ -313,9 +330,9 @@ def wait_page(*wanted, minutes=3):
 
 
 def open_setup():
-    if "heading: " not in page():
+    if "Text|" not in page():
         COMMANDS.run("Start-Process C:\\Users\\Tester\\Desktop\\ZorvakOS-Setup.exe")
-    return wait_page("next", "firmware", "again")
+    return wait_page("next", "firmware", "look")
 
 
 def has_release(version):
@@ -327,13 +344,13 @@ def has_release(version):
 
 def fill_account():
     if not has_release("zorvakos"):
-        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose version 'NVIDIA GTX 16, RTX 20 or newer'"))
-    COMMANDS.run("Press next")
+        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose 'NVIDIA GTX 16, RTX 20 or newer'"))
+    press("next")
     wait_page("download")
     VM.shot("account")
-    COMMANDS.run(f"Fill name 'tester'; Fill password '{PASSWORD}'; Fill again '{PASSWORD}x'; Press download")
+    COMMANDS.run(f"Fill 0 'tester'; Fill 1 '{PASSWORD}'; Fill 2 '{PASSWORD}x'; Press Download")
     check("two different passwords are refused", "not the same" in page(), page())
-    COMMANDS.run(f"Fill again '{PASSWORD}'; Press download")
+    COMMANDS.run(f"Fill 2 '{PASSWORD}'; Press Download")
 
 
 def prepare():
@@ -348,8 +365,8 @@ def prepare():
 
 
 def say_yes():
-    check("the last button needs the word", "cannot be pressed" in COMMANDS.run("Press erase"))
-    COMMANDS.run("Fill word 'ERASE'; Press erase", needed=False, minutes=0.5)
+    check("the last button needs the word", "cannot be pressed" in press("erase"))
+    COMMANDS.run("Fill 0 'ERASE'; Press 'Erase and install'", needed=False, minutes=0.5)
 
 
 def wait_installer(vm):
@@ -370,7 +387,7 @@ def back_in_windows(vm, before, reason):
     check(f"Windows is back after {reason}", good)
     if not good:
         raise TimeoutError("Windows did not come back")
-    text = wait_page("last", "next", "again", minutes=5)
+    text = wait_page("last", "next", "problem", minutes=5)
     vm.shot("reopened")
     check(f"the program opens again after {reason} and explains", "last: " in text, text)
     after = layout()
@@ -432,7 +449,7 @@ def scenario_trouble(vm):
     vm.shot("low-space")
     check("too little space is explained", " free, and the installer needs " in text, text)
     check("too little space changes nothing", layout() == clean, layout())
-    COMMANDS.run("Remove-Item C:\\big.bin; Press again")
+    COMMANDS.run("Remove-Item C:\\big.bin; Press 'Try again'")
     wait_page("next")
 
     log("Power cut during the download")
@@ -448,7 +465,7 @@ def scenario_trouble(vm):
     log("Changing one's mind")
     prepare()
     vm.monitor("savevm ready")
-    COMMANDS.run("Press keep")
+    press("keep")
     wait_page("next")
     check("keeping Windows puts the disk back", layout() == clean, layout())
 
@@ -501,7 +518,7 @@ def scenario_bitlocker(vm):
     text = open_setup()
     vm.shot("secure-boot-page")
     check("Secure Boot is noticed", "firmware: " in text, text)
-    COMMANDS.run("Press firmware", needed=False, minutes=0.5)
+    press("firmware", needed=False, minutes=0.5)
     wait_installer(vm)
     time.sleep(40)
     vm.shot("firmware-settings")
