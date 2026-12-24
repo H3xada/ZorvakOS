@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=System Settings
+Comment=Change how this computer looks, sounds and works
+Exec=/usr/bin/zorvak-settings
+Icon=zorvak-settings
+StartupWMClass=zorvak-settings
+Categories=Settings;
+Keywords=wifi;sound;screen;display;bluetooth;keyboard;mouse;power;language;agents;

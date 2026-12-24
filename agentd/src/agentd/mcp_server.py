@@ -35,6 +35,8 @@ Work in few steps:
   page, so they are faster and more exact than the screen, and browser_script takes data out of it.
 - To show the person files, or to work with them on phones, network folders and in the trash, use
   files_open and the other files actions, through batch. They control the files app from the inside.
+- Change settings with setting_find and setting_change, not through a window. app_search and app_install
+  get Linux and Windows programs. People have the same in the Settings and Store apps.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
@@ -58,6 +60,7 @@ READ_ONLY = {
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
     "browser_picture", "files_read", "files_commands",
+    "browser_picture", "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
 }  # fmt: skip
 
 

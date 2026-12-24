@@ -2,8 +2,9 @@
 
 Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
-offer the same things. This file holds files, programs, the screen, settings and
-the owner's controls; web.py the browser, files.py the file manager, machine.py the layers under the
+offer the same things. This file holds files, Windows programs, the screen and
+the owner's controls; store.py the app store, settings_actions.py settings,
+web.py the browser, files.py the file manager, machine.py the layers under the
 desktop, and work.py what makes agents need fewer steps.
 """
 
@@ -20,19 +21,25 @@ from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
 from .screen import Screen
+from .settings_actions import SettingsActions
+from .store import StoreActions
 from .web import WebActions
+from .windows_apps import proton_env
 from .work import WorkActions
 
-PROTON = "/usr/share/zorvakos/proton"
 PREFIXES = ".local/share/agentd/prefixes"
-FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
 # May run while agents are stopped, but only when asked for on the command line.
 OWNER_ACTIONS = {"undo", "restore", "resume"}
+# What the Settings and Store apps ask to show their pages.
+APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
+             "app_progress", "status", "log", "restore_points", "boot_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
-class Actions(MachineActions, WorkActions, WebActions, FilesActions):
+class Actions(
+    MachineActions, WorkActions, WebActions, FilesActions, SettingsActions, StoreActions
+):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
         self._screen = Screen(self._processes)
@@ -142,47 +149,6 @@ class Actions(MachineActions, WorkActions, WebActions, FilesActions):
             target.unlink()
         return {"path": str(target)}
 
-    # Linux programs
-
-    def app_search(self, query: str) -> str:
-        """Search Flathub for programs; the answer has the ids that app_install needs."""
-        self._add_flathub()
-        return system("flatpak", "search", "--columns=application,name,description", query)
-
-    def app_install(self, app_id: str) -> str:
-        """Install a program from Flathub by id, such as org.mozilla.firefox. Can be undone."""
-        self._add_flathub()
-        if app_id in self._installed():
-            return f"{app_id} is already installed"
-        system("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", "--", app_id)
-        self._reversible(f"install {app_id}", "app_remove", app_id=app_id)
-        return f"Installed {app_id}"
-
-    def app_remove(self, app_id: str) -> str:
-        """Remove an installed program but keep its data. Can be undone."""
-        system("flatpak", "uninstall", "--system", "-y", "--noninteractive", "--", app_id)
-        self._reversible(f"remove {app_id}", "app_install", app_id=app_id)
-        return f"Removed {app_id}"
-
-    def app_list(self) -> list[str]:
-        """List the ids of installed programs."""
-        return self._installed()
-
-    def app_open(self, app: str, arguments: list[str] | None = None) -> dict:
-        """Open a program on the desktop: a Flathub id, or a command such as dolphin."""
-        command = ["flatpak", "run", app] if app in self._installed() else [app]
-        return self._open_in_desktop([*command, *(arguments or [])])
-
-    @staticmethod
-    def _installed() -> list[str]:
-        if not shutil.which("flatpak"):
-            return []
-        return system("flatpak", "list", "--app", "--columns=application").splitlines()
-
-    @staticmethod
-    def _add_flathub() -> None:
-        system("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB)
-
     # Windows programs
 
     def _prefix(self, name: str) -> Path:
@@ -203,10 +169,7 @@ class Actions(MachineActions, WorkActions, WebActions, FilesActions):
         folder = self._prefix(prefix)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        env = {"WINEPREFIX": str(folder), "GAMEID": "umu-default"}
-        if Path(PROTON).is_dir():
-            env["PROTONPATH"] = PROTON
-        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], env)
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton_env(folder))
         return {**started, "c_drive": str(folder / "drive_c")}
 
     def exe_prefixes(self) -> list[str]:
@@ -450,7 +413,7 @@ def all_actions() -> dict[str, object]:
     """Every action by name, grouped the way they are written."""
     return {
         name: function
-        for group in (Actions, WebActions, FilesActions, MachineActions, WorkActions)
+        for group in (Actions, StoreActions, SettingsActions, WebActions, FilesActions, MachineActions, WorkActions)
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }
