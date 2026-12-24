@@ -9,6 +9,7 @@ work=$(mktemp -d)
 
 mkdir -p "$output" "$work/files"
 cp "$here/${CHECKS:-in-guest.sh}" "$work/files/in-guest.sh"
+cp -r "$here/../../agentd/src/agentd" "$work/files/agentd"
 x86_64-w64-mingw32-gcc -mwindows -o "$work/files/hello.exe" "$here/hello.c"
 mkfs.ext4 -q -L ZTEST -d "$work/files" "$work/exchange.img" 512M
 
@@ -54,7 +55,7 @@ rm -rf "$work"
 for file in starts results image speed load memory processes keys first-status state login console programs kwrite-tree browser screen press-exe events failed journal-end serial; do
     [[ -s $output/$file.txt ]] || continue
     echo "::group::$file"
-    tail -c 12000 "$output/$file.txt" | tr -d '\033\r'
+    tail -c 60000 "$output/$file.txt" | tr -d '\033\r'
     echo "::endgroup::"
 done
 grep -qx finished "$output/results.txt" && ! grep -q '^FAIL' "$output/results.txt"

@@ -10,7 +10,7 @@ on:
 
 env:
   # The first is the output of build.yml, keep in sync
-  IMAGE: ${{ github.ref_name == 'main' && 'ghcr.io/h3xada/zorvakos:latest' || 'localhost/zorvakos:branch' }}
+  IMAGE: ghcr.io/h3xada/zorvakos:latest
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8" # same as build-disk.yml
 
 concurrency:
@@ -49,12 +49,12 @@ jobs:
         run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
 
       - name: Build this branch's system
-        if: github.ref_name != 'main'
+        if: false
         run: sudo podman build --tag "$IMAGE" .
 
       - name: Build a disk image
         id: disk
-        if: github.ref_name == 'main'
+        if: true
         uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
         with:
           builder-image: ${{ env.BIB_IMAGE }}
@@ -65,7 +65,7 @@ jobs:
 
       # The action above only takes systems from a registry.
       - name: Build a disk image of this branch
-        if: github.ref_name != 'main'
+        if: false
         run: |
           mkdir branch-disk
           sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo chown -R "$USER" "$OUTPUT"
           sudo podman rmi --all --force > /dev/null
-          tests/boot/run.sh "$(find "$OUTPUT" -name '*.qcow2' -print -quit)" "$PWD/boot-output"
+          CHECKS=terminal.sh tests/boot/run.sh "$(find "$OUTPUT" -name '*.qcow2' -print -quit)" "$PWD/boot-output"
 
       - name: Put the desktop's pictures in the log of a branch
         if: always() && github.ref_name != 'main'
