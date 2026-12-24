@@ -17,7 +17,7 @@ Wi-Fi and running on a real computer are not tested yet.
 | System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
 | Network | `network`: Wi-Fi, addresses, firewall |
 | Files and commands | `file`, `run`, `shell-session`, `job`, `process` |
-| Desktop | `screen`, `setting`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, Flathub programs |
+| Desktop | `screen`, `setting`, `background`, `app`: read the screen, press and fill by name, pictures, mouse and keyboard, KDE settings, backgrounds, Flathub programs |
 | ZorvakOS programs | `browser`, `files` |
 | Windows programs | `exe` |
 
@@ -45,6 +45,21 @@ Agents do not need pictures to know what is on the screen or what just happened.
 Text cannot describe 3D scenes, photos or icons without a name; that is what the pictures are for. Text
 read from pixels can have mistakes, and only Latin and Chinese writing is read. Members of the `wheel`
 group can read `screen.txt`, which holds whatever is on the screen; password fields are left out.
+
+## The ZorvakOS desktop
+
+The desktop is our own, in black and red. The window manager and the engine under it are KDE's, so KDE
+programs and settings keep working; the bar, launcher, agent panel, lock screen, window frames, icons and
+colours are ours (`system_files/usr/share`, `desktop`).
+
+- **Red means an agent.** The window an agent is using gets a red frame with the agent's name, and so does
+  its place on the bar.
+- **See, stop, undo.** The agent panel lists each step in plain words as it happens, with a button that stops
+  all agents and one that takes back the latest change. Any program can ask agentd for the same list with
+  the `follow` request.
+- **Any background.** `zorvak-background set PICTURE` changes the desktop, the lock screen or both, and
+  agents can do it with `background_set`.
+- **Made for weak computers.** Nothing is see-through or blurred.
 
 ## The ZorvakOS browser
 

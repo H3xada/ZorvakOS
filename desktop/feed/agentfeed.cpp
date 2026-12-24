@@ -43,6 +43,12 @@ AgentFeed::AgentFeed(QObject *parent)
     follow();
 }
 
+AgentFeed::~AgentFeed()
+{
+    // The socket reports its own end, when the rest of this is already gone.
+    m_socket.disconnect(this);
+}
+
 bool AgentFeed::connected() const
 {
     return !m_state.isEmpty();

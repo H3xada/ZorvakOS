@@ -19,6 +19,7 @@ class AgentFeed : public QObject
 
 public:
     explicit AgentFeed(QObject *parent = nullptr);
+    ~AgentFeed() override;
 
     bool connected() const;
     bool stopped() const { return m_state.value(QStringLiteral("stopped")).toBool(); }
