@@ -71,13 +71,14 @@ set -x
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
 
-# The Settings and Store apps, built in the Containerfile. The check starts them
+# The Settings, Store and Time machine apps, built in the Containerfile. The check starts them
 # far enough to see that this system has the libraries they were built with.
 # icoutils takes the icons out of Windows programs.
 packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
 cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
+zorvak-timeline --check
 
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its

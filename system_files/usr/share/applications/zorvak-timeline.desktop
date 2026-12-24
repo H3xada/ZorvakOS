@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Time machine
+GenericName=Agent History
+Comment=See what agents did, replay it and go back
+Exec=/usr/bin/zorvak-timeline
+Icon=zorvak-timeline
+StartupWMClass=zorvak-timeline
+Categories=System;
+Keywords=undo;history;agents;ai;restore;back;replay;log;timeline;

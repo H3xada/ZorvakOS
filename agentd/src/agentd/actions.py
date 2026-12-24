@@ -4,7 +4,7 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, apps.py the terminal and editor that people see, files.py
+web.py the browser, timeline.py the time machine, apps.py the terminal and editor that people see, files.py
 the file manager, machine.py the layers under the desktop, and work.py what
 makes agents need fewer steps.
 """
@@ -26,6 +26,8 @@ from .machine import MachineActions
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .store import StoreActions
+from .timeline import TimelineActions
+from .way_back import plan
 from .web import WebActions
 from .windows_apps import proton_env
 from .work import WorkActions
@@ -34,15 +36,17 @@ PREFIXES = ".local/share/agentd/prefixes"
 BACKGROUND = "/usr/libexec/zorvak-background"
 
 # May run while agents are stopped, but only when asked for on the command line.
-OWNER_ACTIONS = {"undo", "restore", "resume"}
+OWNER_ACTIONS = {"undo", "restore", "resume", "timeline_go_back", "timeline_settings", "timeline_clear"}
 # What the Settings and Store apps ask to show their pages.
 APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "status", "log", "restore_points", "boot_status"}  # fmt: skip
-ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
+             "app_progress", "background_show", "status", "log", "restore_points", "boot_status", "timeline_list",
+             "timeline_show", "timeline_picture", "timeline_preview"}  # fmt: skip
+ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "timeline_list", "timeline_show", "timeline_picture",
+                  "timeline_preview"}  # fmt: skip
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions, TimelineActions
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -175,7 +179,8 @@ class Actions(
         proton = proton_env(folder, find_desktop().home)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton)
+        self._history.goes_on(self._id)
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton, self._history.finished)
         return {**started, "c_drive": str(folder / "drive_c")}
 
     def exe_prefixes(self) -> list[str]:
@@ -375,25 +380,41 @@ class Actions(
 
     def restore_points(self) -> list[dict]:
         """List what can be undone, newest first."""
+        self._history.settle()
         return self._undo.records()
 
     def undo(self, steps: int = 1) -> list[str]:
         """Undo the latest actions, newest first.
 
-        Undoing a command or a Windows program puts home folders and /etc back
-        to how they were before it, so it also reverts anything you changed
-        there since. A restore point is made first, so restore can reverse it.
+        Undoing a command puts back the files it changed in home folders and
+        /etc. Files that somebody changed since stay as they are, and the
+        answer names them. timeline_go_back goes back further.
         """
         pending = [r for r in self._undo.records() if not r["undone"] and not r.get("safety")][:steps]
         if not pending:
             raise ActionError("There is nothing to undo")
+        self._history.settle()
+        numbers = [r["id"] for r in pending]
         self._safety_checkpoint("before undo")
+        if all(self._history.knows(n) for n in numbers):
+            return self._undo_known(pending)
         done = []
         for record in pending:
             self._put_back(record)
             self._undo.mark_undone(record["id"])
             done.append(f"{record['id']}: {record['label']}")
         return done
+
+    def _undo_known(self, records: list[dict]) -> list[str]:
+        """Take back exactly what these steps changed."""
+        made = plan(self._history, sorted((self._history.step(r["id"]) for r in records), key=lambda s: s["id"]))
+        outcome = self._carry_out(made, "with undo")
+        for record in records:
+            self._undo.mark_undone(record["id"])
+        lines = [f"{r['id']}: {r['label']}" for r in records]
+        lines += [f"Not changed: {k.get('path') or k['setting']}. {k['why']}" for k in outcome.get("kept", [])]
+        lines += [f"Failed: {problem}" for problem in outcome.get("problems", [])]
+        return lines
 
     def restore(self, action_id: int) -> str:
         """Put home folders and /etc back to a restore point. A new one is made first."""
@@ -409,15 +430,18 @@ class Actions(
 
     def _put_back(self, record: dict) -> None:
         if record["kind"] == "reverse":
-            self._current.reversing = True
+            self._current.collecting = []
             try:
                 getattr(self, record["action"])(**record["args"])
             finally:
-                self._current.reversing = False
+                self._current.collecting = None
             return
         covered = self._undo.restore(record)
-        units_changed = any(path.startswith("/etc/systemd/") for path in covered)
-        if (record["kind"] == "checkpoint" or units_changed) and Path("/run/systemd/system").is_dir():
+        self._notice_etc(["/etc/systemd/"] if record["kind"] == "checkpoint" else covered)
+
+    @staticmethod
+    def _notice_etc(changed: list[str]) -> None:
+        if any(p.startswith(("/etc/systemd/", "/etc/NetworkManager/")) for p in changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
                 if shutil.which(command[0]):
@@ -444,7 +468,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions)  # fmt: skip
+                      WorkActions, TimelineActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

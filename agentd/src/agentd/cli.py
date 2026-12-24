@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_arguments(command, function)
         if name == "shell_run":
             command.set_defaults(max_output=0)  # a person or a script wants all of it
-        if name in ("screen_shot", "screen_watch", "browser_picture"):
+        if name in ("screen_shot", "screen_watch", "browser_picture", "timeline_picture"):
             command.add_argument("--output", default="screenshot.jpg", help="where to save the picture")
     agent = areas.add_parser("agent", help="Start an AI agent under the stop button")
     agent.add_argument("command", nargs=argparse.REMAINDER)
@@ -118,6 +118,17 @@ def _print_log(entries: list[dict]) -> None:
         print(f"{entry['id']:>5}  {when}  {entry.get('agent') or '-'}  {entry.get('action')} {args}  {outcome}")
 
 
+def _print_timeline(steps: list[dict]) -> None:
+    says = {"yes": "", "files": "files only", "no": "can't be taken back", "gone": "too old to take back", "look": "",
+            "running": "running", "unknown": "not known what it changed"}  # fmt: skip
+    for step in reversed(steps):
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(step["time"]))
+        taken = f"taken back by {step['taken_back_by']}" if "taken_back_by" in step else says[step["back"]]
+        files = f"{step['files']} files changed" if step.get("files") else ""
+        notes = ", ".join(n for n in (files, step.get("error") and "failed", taken) if n)
+        print(f"{step['step']:>5}  {when}  {step['agent']}  {step['text']}" + (f"  ({notes})" if notes else ""))
+
+
 def _save_pictures(result: dict, output: Path) -> dict:
     pictures, files = result["pictures"], []
     for number, picture in enumerate(pictures, 1):
@@ -150,6 +161,8 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False))
     elif action == "log":
         _print_log(result)
+    elif action == "timeline_list":
+        _print_timeline(result["steps"])
     elif action == "shell_run":
         sys.stdout.write(result["stdout"])
         sys.stderr.write(result["stderr"])

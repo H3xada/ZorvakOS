@@ -1,5 +1,5 @@
-// The ZorvakOS Settings and Store apps: a window for people on the same actions
-// that agents use. Started by the name zorvak-store it is the store.
+// The ZorvakOS Settings, Store and Time machine apps: windows for people on the
+// same actions that agents use. The name it is started by says which one opens.
 
 #include <QDir>
 #include <QFileInfo>
@@ -9,6 +9,9 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+
+#include <algorithm>
+#include <iterator>
 
 namespace
 {
@@ -29,15 +32,20 @@ bool handOver(const QString &socket, const QString &page)
 
 int main(int argc, char *argv[])
 {
-    const bool isStore = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName() == QLatin1String("zorvak-store");
-    const QString name = isStore ? QStringLiteral("zorvak-store") : QStringLiteral("zorvak-settings");
+    struct App { QString name, title; const char *window; };
+    const App apps[] = {{QStringLiteral("zorvak-settings"), QStringLiteral("Settings"), "Settings"},
+                        {QStringLiteral("zorvak-store"), QStringLiteral("Store"), "Store"},
+                        {QStringLiteral("zorvak-timeline"), QStringLiteral("Time machine"), "Timeline"}};
+    const QString called = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName();
+    const App *chosen = std::find_if(std::begin(apps), std::end(apps), [&](const App &a) { return a.name == called; });
+    const auto &[name, title, window_file] = chosen == std::end(apps) ? apps[0] : *chosen;
     if (argc > 1 && qstrcmp(argv[1], "--check") == 0)
         return 0; // everything it is linked to was found
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(name);
     app.setDesktopFileName(name);
-    app.setApplicationDisplayName(isStore ? QStringLiteral("Store") : QStringLiteral("Settings"));
+    app.setApplicationDisplayName(title);
     app.setWindowIcon(QIcon::fromTheme(name));
 
     const QString page = app.arguments().value(1);
@@ -47,7 +55,7 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("page"), page}});
-    engine.loadFromModule("Zorvak", isStore ? "Store" : "Settings");
+    engine.loadFromModule("Zorvak", window_file);
     if (engine.rootObjects().isEmpty())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());

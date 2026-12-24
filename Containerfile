@@ -27,7 +27,7 @@ COPY build_files/build-desktop.sh /build-desktop.sh
 COPY desktop /desktop
 RUN /build-desktop.sh
 
-# The Settings and Store apps
+# The Settings, Store and Time machine apps
 FROM quay.io/fedora/fedora:45 AS apps
 RUN packages="cmake gcc-c++ ninja-build qt6-qtdeclarative-devel"; \
     dnf5 install -y $packages || { sleep 30; dnf5 install -y $packages; }
