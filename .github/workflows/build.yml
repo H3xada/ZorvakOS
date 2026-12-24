@@ -39,7 +39,8 @@ jobs:
           /tmp/venv/bin/pip install -c build_files/constraints.txt "./agentd[test]"
 
       - name: Check shell scripts
-        run: shellcheck build_files/build.sh system_files/usr/libexec/* tests/boot/*.sh
+        run: |
+          shellcheck build_files/build.sh system_files/usr/libexec/* tests/boot/*.sh
           shellcheck --shell=bash system_files/etc/profile.d/*.sh
 
       # As root, on real Btrfs and in a real cgroup, so undo and stop are tested for real.

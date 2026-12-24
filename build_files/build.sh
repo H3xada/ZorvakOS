@@ -12,7 +12,7 @@ dnf5 install -y dosfstools exfatprogs fd-find gh git jq lsof nodejs-npm ntfsprog
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
 # Python is a real copy so that KWin can tell it from every other Python program.
-cp -r /ctx/agentd /tmp/agentd
+cp -R /ctx/agentd /tmp/agentd
 python3 -m venv /usr/libexec/agentd
 /usr/libexec/agentd/bin/pip install --no-cache-dir -c /ctx/constraints.txt /tmp/agentd
 python3 -m venv --copies --system-site-packages /usr/libexec/agentd-screen
