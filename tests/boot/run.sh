@@ -1,13 +1,14 @@
 #!/bin/bash
 # Starts a ZorvakOS disk image in a virtual machine, runs in-guest.sh in it, and
 # puts what that wrote in a folder: run.sh DISK.qcow2 OUTPUT_FOLDER
+# CHECKS=installed.sh runs that script in it instead.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 disk=$1 output=$2
 work=$(mktemp -d)
 
 mkdir -p "$output" "$work/files"
-cp "$here/in-guest.sh" "$work/files/"
+cp "$here/${CHECKS:-in-guest.sh}" "$work/files/in-guest.sh"
 x86_64-w64-mingw32-gcc -mwindows -o "$work/files/hello.exe" "$here/hello.c"
 mkfs.ext4 -q -L ZTEST -d "$work/files" "$work/exchange.img" 512M
 
@@ -35,7 +36,7 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
 
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-for file in starts results speed load first-status state console kwrite-tree browser screen press-exe events failed journal-end serial; do
+for file in starts results image speed load first-status state console kwrite-tree browser screen press-exe events failed journal-end serial; do
     [[ -s $output/$file.txt ]] || continue
     echo "::group::$file"
     tail -c 12000 "$output/$file.txt" | tr -d '\033\r'
