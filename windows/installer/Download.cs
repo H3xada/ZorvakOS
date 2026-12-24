@@ -17,6 +17,7 @@ namespace ZorvakSetup
         public long Size { get { return Parts.Sum(p => p.Value); } }
 
         const string List = "https://api.github.com/repos/H3xada/ZorvakOS/releases?per_page=100";
+        const int LastUntested = 7; // installers up to this number were published without a test install
 
         /// <summary>Finds the newest installer for "zorvakos" or "zorvakos-nvidia".</summary>
         public static Release Newest(string version)
@@ -35,7 +36,8 @@ namespace ZorvakSetup
             var json = new JavaScriptSerializer { MaxJsonLength = 64 << 20 };
             foreach (var item in json.Deserialize<List<Dictionary<string, object>>>(text)) // newest first
             {
-                if (!Regex.IsMatch((string)item["tag_name"], "^" + version + @"-installer-\d+$")) continue;
+                Match number = Regex.Match((string)item["tag_name"], "^" + version + @"-installer-(\d{1,9})$");
+                if (!number.Success || int.Parse(number.Groups[1].Value) <= LastUntested) continue;
                 Match sum = Regex.Match(item["body"] as string ?? "", "SHA-256: ([0-9a-f]{64})");
                 var release = new Release { Name = (string)item["name"], Sum = sum.Groups[1].Value };
                 var parts = ((System.Collections.IEnumerable)item["assets"]).Cast<Dictionary<string, object>>()
