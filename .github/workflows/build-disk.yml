@@ -13,7 +13,6 @@ env:
   IMAGE: ghcr.io/h3xada/${{ inputs.version }}:latest # output of build.yml, keep in sync
   # Newer builders look for a "bazzite" package source and stop: osbuild/image-builder issue 2866.
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8"
-  TOOLS_IMAGE: localhost/installer-tools
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.version }}
@@ -42,15 +41,6 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sudo podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
 
-      # The installer program is made of Fedora's packages. The builder looks for
-      # package sources only in /etc, and Fedora 45 keeps them in /usr/share.
-      - name: Prepare the installer's package sources
-        run: |
-          sudo podman build --tag "$TOOLS_IMAGE" - << 'EOF'
-          FROM quay.io/fedora/fedora-bootc:45
-          RUN cp -vn /usr/share/dnf5/repos.d/*.repo /etc/yum.repos.d/
-          EOF
-
       - name: Keep the installed system on the same version
         run: sed -i "s|ghcr.io/h3xada/zorvakos:latest|$IMAGE|" disk_config/iso.toml
 
@@ -62,7 +52,7 @@ jobs:
           config-file: ./disk_config/iso.toml
           image: ${{ env.IMAGE }}
           types: anaconda-iso
-          additional-args: --use-librepo=True --build-container ${{ env.TOOLS_IMAGE }}
+          additional-args: --use-librepo=True
 
       # A private repository on the free plan may keep only 500 MB of workflow
       # files. Release files have no such limit, but each must be under 2 GiB.

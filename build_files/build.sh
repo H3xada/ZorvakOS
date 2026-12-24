@@ -4,6 +4,10 @@ set -ouex pipefail
 
 cp -avf "/ctx/system_files"/. /
 
+# The installer is built from Fedora's packages, and its builder only looks for
+# their sources here. Files here take the place of those with the same name.
+cp -vn /usr/share/dnf5/repos.d/fedora*.repo /etc/yum.repos.d/
+
 dnf5 install -y at-spi2-core btrfs-progs libei python3-dbus python3-gobject rsync umu-launcher wl-clipboard wtype
 
 # What agents reach for most, so they do not lose steps installing it.
