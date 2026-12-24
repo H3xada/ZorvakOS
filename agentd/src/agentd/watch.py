@@ -36,6 +36,7 @@ LOOK = Path(os.environ.get("AGENTD_LOOK", "/usr/share/zorvakos/look.exe"))
 KEPT = 1000
 MOST_NEWS = 12
 LONGEST_NEWS = 3000
+WORKING = 120  # an agent counts as working this long after its last action
 SAY_WORKING = 5  # seconds between telling the watcher that an agent is working
 COREDUMP = "fc2e22bc6ee647b6b90729ab34a250b1"
 UNIT_FAILED = "d9b373ed55a64feb8242e02dbe79a49c"
@@ -108,7 +109,7 @@ class Watch:
         self._desktop: Desktop | None = None
         self._looks: dict[str, subprocess.Popen] = {}
         self._writing = threading.Lock()
-        self._said_working = 0.0
+        self._said_working = self._worked = 0.0
         self._ended = False
         self._problem = ""
 
@@ -121,9 +122,17 @@ class Watch:
 
     def agent_works(self) -> None:
         """Pixels are only read while this keeps being called."""
-        now = time.monotonic()
+        now = self._worked = time.monotonic()
         if now - self._said_working > SAY_WORKING and self._tell_watcher({"agent": True}):
             self._said_working = now
+
+    @property
+    def agent_is_working(self) -> bool:
+        return self._worked > 0 and time.monotonic() - self._worked < WORKING
+
+    def show_terminals(self, windows: list[dict] | None) -> bool:
+        """Put what the ZorvakOS terminal shows in the live copy of the screen."""
+        return self._tell_watcher({"terminals": windows or []})
 
     def _tell_watcher(self, message: dict) -> bool:
         watcher = self._watcher

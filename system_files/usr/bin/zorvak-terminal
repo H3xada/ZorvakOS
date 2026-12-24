@@ -1,0 +1,30 @@
+#!/bin/sh
+# The ZorvakOS terminal: kitty with a socket that agents reach it through. Only
+# the person's own account and root can open that. Started again, it opens
+# another window of the same program.
+
+# Its colours are those of the desktop's colour scheme, where that names them.
+color() { # KITTY_NAME GROUP KEY
+    value=$(kreadconfig6 --file kdeglobals --group "$2" --key "$3" 2> /dev/null)
+    case $value in
+        *[!0-9,]* | '') ;;
+        *,*,*) echo "$value" | { IFS=, read -r r g b _ && printf '%s #%02x%02x%02x\n' "$1" "$r" "$g" "$b"; } ;;
+    esac
+}
+{
+    color background Colors:View BackgroundNormal
+    color foreground Colors:View ForegroundNormal
+    color cursor Colors:View ForegroundNormal
+    color cursor_text_color Colors:View BackgroundNormal
+    color selection_background Colors:Selection BackgroundNormal
+    color selection_foreground Colors:Selection ForegroundNormal
+    color url_color Colors:View ForegroundLink
+    color tab_bar_background Colors:Header BackgroundNormal
+    color inactive_tab_background Colors:Header BackgroundNormal
+    color inactive_tab_foreground Colors:Header ForegroundInactive
+    color active_tab_background Colors:Button BackgroundNormal
+    color active_tab_foreground Colors:Button ForegroundNormal
+} > "$XDG_RUNTIME_DIR/zorvak-terminal.conf"
+
+exec kitty --single-instance --instance-group=zorvak --class=zorvak-terminal \
+    --listen-on="unix:$XDG_RUNTIME_DIR/zorvak-terminal.sock" "$@"

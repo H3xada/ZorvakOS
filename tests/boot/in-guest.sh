@@ -111,6 +111,7 @@ picture sign-in
 mkdir -p /etc/sddm.conf.d /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=tester\nSession=plasma\n' |
     tee /etc/sddm.conf.d/zz-test.conf /etc/plasmalogin.conf.d/zz-test.conf >> /etc/plasmalogin.conf
+runuser -u tester -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
@@ -178,6 +179,34 @@ sleep 2
 aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
 check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
 
+# The ZorvakOS terminal and editor, shared with the person.
+terminal() {
+    aictl shell session work --on-screen --command 'echo shared-42; id -un; false' > "$out/terminal.txt" &&
+        has 'shared-42\ntester' < "$out/terminal.txt" && has '"exit_code": 1' < "$out/terminal.txt" &&
+        aictl shell list | has '"name": "work"'
+}
+check "an agent works in a terminal on the screen" terminal
+check "the terminal's text is in the live copy of the screen" bash -c "sleep 4; grep -q 'terminal line .shared-42' /run/agentd/screen.txt"
+sleep 1
+aictl screen shot --output "$out/terminal.jpg" > /dev/null 2>&1
+typed() { aictl screen focus zorvak-terminal; aictl screen type "ls /nowhere-at-all" && aictl screen key Return && aictl wait-for event nowhere-at-all --timeout 10; aictl events | has "ls /nowhere-at-all"; }
+check "what is typed in the terminal and fails is news" typed
+stop_terminal() {
+    aictl shell session work --command 'sleep 8888' --timeout 1 && aictl stop && sleep 1 && ! pgrep -f '^sleep 8888' && pgrep -u tester kitty
+    local ended=$?
+    aictl resume && return "$ended"
+}
+check "stop ends an agent's command in a terminal but not the terminal program" stop_terminal
+editor() {
+    printf 'one\ntwo\n' > /var/home/tester/notes.txt && chown tester: /var/home/tester/notes.txt &&
+        aictl editor open /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
+        aictl editor read | has zwei && has two < /var/home/tester/notes.txt &&
+        aictl editor save && has zwei < /var/home/tester/notes.txt && [[ $(stat -c %U /var/home/tester/notes.txt) == tester ]]
+}
+check "an agent edits a file in the editor on the screen" editor
+sleep 2
+aictl screen shot --output "$out/editor.jpg" > /dev/null 2>&1
+
 # The files app.
 files() {
     mkdir -p /var/home/tester/Documents && aictl files open /var/home/tester/shop.html | has '"/var/home/tester/shop.html"' &&
@@ -188,6 +217,25 @@ files() {
 check "the files app shows, copies and changes its view" files
 sleep 2
 aictl screen shot --output "$out/files.jpg" > /dev/null 2>&1
+
+# Settings and the store.
+settings() {
+    aictl setting list > "$out/settings.json" && aictl setting change '{"night light": "on", "volume": "35", "screen-off": "30"}' &&
+        aictl setting find "night light" | has '"value": "on"' && aictl undo && aictl setting find "night light" | has '"value": "off"'
+}
+check "settings change by name and undo" settings
+settings_app() { aictl setting show --page sound && aictl wait-for control "Do not disturb" --timeout 40 | has true; }
+check "the Settings app shows a page" settings_app
+sleep 2
+aictl screen shot --output "$out/settings.jpg" > /dev/null 2>&1
+search() { aictl app search firefox > "$out/store.json" && has org.mozilla.firefox < "$out/store.json" && has windows:Mozilla.Firefox < "$out/store.json"; }
+check "the store finds Linux and Windows programs" search
+linux_app() { aictl app install org.gnome.Calculator && aictl app list | has org.gnome.Calculator && aictl app remove org.gnome.Calculator; }
+check "the store installs and removes a Linux program" linux_app
+store_app() { aictl app show && aictl wait-for control "Search programs" --timeout 40 | has true; }
+check "the Store app opens" store_app
+sleep 3
+aictl screen shot --output "$out/store.jpg" > /dev/null 2>&1
 
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
@@ -207,6 +255,13 @@ press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Cou
 check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
+windows_app() {
+    aictl app install windows:7zip.7zip && aictl app open windows:7zip.7zip && aictl wait-for event 7-Zip --timeout 60 | has true
+}
+check "the store installs a Windows program and it opens" windows_app
+sleep 3
+aictl screen shot --output "$out/windows-app.jpg" > /dev/null 2>&1
+check "a Windows program is removed whole" bash -c "aictl app remove windows:7zip.7zip && ! aictl app list | grep -q 7zip"
 notification() { as_tester notify-send "Backup done" "All files are safe" && sleep 1 && aictl events | has "Backup done - All files are safe"; }
 check "notifications are news" notification
 crash() { as_tester bash -c 'kill -SEGV $$'; sleep 5; aictl events | has "Program crashed: "; }

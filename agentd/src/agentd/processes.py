@@ -11,6 +11,7 @@ import pwd
 import signal
 import subprocess
 import threading
+from pathlib import Path
 
 from .config import Config
 
@@ -40,6 +41,19 @@ class Processes:
         if not self.has_cgroup:
             raise RuntimeError("This system has no agent cgroup, so a running process cannot be added")
         (self.group / "cgroup.procs").write_text(str(pid))
+
+    def borrow(self, pid: int) -> Path | None:
+        """Put a program of the person under the stop button for a while; give_back takes what this returns."""
+        if not self.has_cgroup or self.contains(pid):
+            return None
+        former = Path("/sys/fs/cgroup") / Path(f"/proc/{pid}/cgroup").read_text().rpartition("::")[2].strip().lstrip("/")
+        self.adopt(pid)
+        return former
+
+    @staticmethod
+    def give_back(pid: int, former: Path) -> None:
+        with contextlib.suppress(OSError):  # it ended
+            (former / "cgroup.procs").write_text(str(pid))
 
     def contains(self, pid: int) -> bool:
         if not self.has_cgroup:
