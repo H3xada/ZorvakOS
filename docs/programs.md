@@ -1,0 +1,47 @@
+# The ZorvakOS programs
+
+Programs that people and agents use at the same time.
+
+## Browser
+
+A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,
+and agents control it from the inside: `browser_read` gives a page as short text with a number on
+everything that can be used, also inside frames; `browser_press` and `browser_fill` use a name or that number and answer with what changed on the page.
+Agents also hear about script errors, failed loads, downloads and questions a page asks, can read what
+the page asked the network for, run scripts in it, and send any command of the
+[Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
+
+The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
+
+## Files
+
+KDE's file manager [Dolphin](https://apps.kde.org/dolphin), unchanged, with a plugin of ours in it
+(`files/`) through which agents control it. People use it as they know it, and see what an agent does in it.
+
+- `files_read` gives the folder that is open as data: its files in the order on the screen, what is
+  selected, tabs, view settings, messages and dialogs. `files_open`, `files_select`, `files_filter` and
+  `files_tab` move around in it.
+- `files_command` runs everything in its menus by name, also what depends on the selected files, such as
+  extracting an archive or opening them with a program. `files_commands` lists it, and `files_answer`
+  answers dialogs.
+- `files_change` copies, moves, renames and trashes many files at once, with progress on the desktop. It
+  also reaches phones, network folders and the trash. Both Ctrl+Z and `aictl undo` take it back.
+
+Like the browser's, its control channel is a socket that only your own account and root can open. The
+plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
+update of Dolphin that does not fit stops the build instead of reaching anyone.
+
+## Settings and Store
+
+Two apps for people, on top of the same actions agents use. So both can always do the same, and what an
+agent changes shows in the open window right away.
+
+- **Settings** has the look, screen, sound, network, power, keyboard, language, default apps and backgrounds,
+  and a page with what agents did, to undo it or stop them. Agents use `setting_find` and `setting_change`
+  with the same names, also for the settings KDE describes in its own files. KDE's own settings pages stay
+  one press away.
+- **Store** has Linux programs from [Flathub](https://flathub.org) and Windows programs from
+  [winget's open list](https://github.com/microsoft/winget-pkgs). A Windows installer is only opened when it
+  is exactly the file on that list. Each Windows program gets a Windows folder of its own, runs with
+  [Proton](https://github.com/Open-Wine-Components/umu-launcher), and is in the menu like any other. Not every
+  Windows program works. The first one also downloads what Proton runs in.
