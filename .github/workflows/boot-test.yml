@@ -13,7 +13,8 @@ env:
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8" # same as build-disk.yml
 
 concurrency:
-  group: ${{ github.workflow }}
+  # A build that failed starts this only to be skipped, which must not end a real test.
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.conclusion || 'success' }}
   cancel-in-progress: true
 
 jobs:
