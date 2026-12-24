@@ -1,0 +1,86 @@
+---
+name: Build Rattle
+# Rattle has no releases, and its compiler takes hours to build. The jobs run one after another, each going
+# on from the files of the one before, because GitHub ends a job after six hours.
+on:
+  push:
+    branches:
+      - rattle
+    paths:
+      - .github/workflows/rattle.yml
+      - rattle/build-toolchain.sh
+  workflow_dispatch:
+
+env:
+  RATTLE_COMMIT: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+  FOLDER: /home/runner/rattle
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1  # so this never takes more than one of the account's runners
+      matrix:
+        part: [1-prepare, 2-first, 3-first, 4-first, 5-first, 6-full]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Get the files so far
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = 1-prepare ]; then
+            git init -q "$FOLDER"
+            git -C "$FOLDER" fetch -q --depth 1 https://github.com/anthropics/rattle "$RATTLE_COMMIT"
+            git -C "$FOLDER" checkout -q FETCH_HEAD
+            (cd "$FOLDER/antt" && rustup target add x86_64-unknown-linux-musl)
+          else
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "state-$((${PART%%-*} - 1))" --dir /tmp/state
+            tar -C / --zstd -xf /tmp/state/state.tar.zst
+            rm -r /tmp/state
+          fi
+
+      - name: Add swap
+        run: |
+          sudo fallocate -l 24G /swap-rattle
+          sudo chmod 600 /swap-rattle
+          sudo mkswap /swap-rattle
+          sudo swapon /swap-rattle
+          free -g; df -h /; nproc
+
+      - name: Build
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          status=0
+          time timeout --kill-after=60 310m rattle/build-toolchain.sh "$FOLDER" "${PART#*-}" || status=$?
+          # Running out of time is expected in the parts that continue in the next job.
+          if [ "$status" = 124 ] && [[ $PART = *-first ]]; then echo "To be continued"; else exit "$status"; fi
+
+      - name: Pack
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir /tmp/state
+          tar -C / --zstd -cf /tmp/state/state.tar.zst --exclude="$FOLDER/.git" \
+            "${FOLDER#/}" home/runner/.cargo/registry home/runner/.rustup/toolchains
+          ls -l /tmp/state
+
+      - name: Keep the files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: state-${{ strategy.job-index + 1 }}
+          path: /tmp/state/state.tar.zst
+          compression-level: 0
+          retention-days: 7
