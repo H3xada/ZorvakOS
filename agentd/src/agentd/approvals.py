@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Literal
 
 from .base import ActionError, Base
+from .feed import agent_name
 from .permissions import KINDS, Permissions, plain
 from .processes import Stopped
 
@@ -85,7 +86,7 @@ class Approvals:
         if sum(not q["answer"] for q in self._questions.values()) >= MOST_OPEN:
             raise ActionError(f"{MOST_OPEN} questions already wait for the person")
         self._number += 1
-        question = {"id": self._number, "who": who, "agent": agent, "text": text, "detail": detail, "step": step,
+        question = {"id": self._number, "who": who, "agent": agent_name(agent), "text": text, "detail": detail, "step": step,
                     "kinds": sorted(kinds), "asked": time.time(), "answer": "", "waiting": 0,
                     "left": time.monotonic()}  # fmt: skip
         self._questions[self._number] = question

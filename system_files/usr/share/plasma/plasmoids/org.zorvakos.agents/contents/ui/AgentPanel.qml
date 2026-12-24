@@ -14,6 +14,7 @@ Item {
     property bool asking: false // before an undo that puts back whole folders
 
     readonly property bool busy: feed.working.length > 0
+    readonly property var question: feed.asking[0]
 
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
@@ -40,7 +41,7 @@ Item {
                 border.color: Kirigami.Theme.disabledTextColor
             }
             Text {
-                text: panel.feed.stopped ? i18n("Stopped by you") : panel.busy ? i18n("Agent working") : i18n("Quiet")
+                text: panel.feed.stopped ? i18n("Stopped by you") : panel.question ? i18n("Waiting for you") : panel.busy ? i18n("Agent working") : i18n("Quiet")
                 color: panel.busy ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
@@ -56,6 +57,15 @@ Item {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 20
             elide: Text.ElideRight
+        }
+
+        Question {
+            Layout.fillWidth: true
+            Layout.topMargin: 14
+            visible: panel.question !== undefined
+            question: panel.question
+            more: panel.feed.asking.length - 1
+            onAnswered: (number, answer) => panel.feed.answer(number, answer)
         }
 
         ListView {
@@ -156,7 +166,6 @@ Item {
             Layout.fillWidth: true
             Layout.topMargin: 14
             enabled: panel.feed.connected
-            opacity: enabled ? 1 : 0.5
             text: panel.feed.stopped ? i18n("Let agents work again") : i18n("Kill all agents")
             Accessible.description: panel.feed.stopped ? "" : i18n("Ends everything agents are running until you let them work again")
             onClicked: panel.feed.stopped ? panel.feed.resume() : panel.feed.stop()

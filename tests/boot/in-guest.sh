@@ -82,6 +82,31 @@ stop() {
         ! aictl run true && aictl resume && aictl run true
 }
 check "stop ends agent work and resume allows it again" stop
+asking() {
+    local number
+    touch /root/keep && aictl permission set ask delete || return
+    aictl run 'aictl file delete /root/keep' > "$out/asking.txt" 2>&1 &
+    timeout 20 bash -c 'until aictl approval list | grep -q /root/keep; do sleep 0.2; done' && [[ -e /root/keep ]] || return
+    number=$(aictl approval list --json | jq '.[0].id')
+    ! aictl run "aictl approval answer $number yes" && [[ -e /root/keep ]] && aictl approval answer "$number" yes || return
+    timeout 10 bash -c 'while [[ -e /root/keep ]]; do sleep 0.2; done'
+}
+check "an agent asks first and cannot answer itself" asking
+aictl permission set full > /dev/null
+phone() {
+    local address base
+    ! aictl run 'aictl phone on' && aictl phone on && sleep 2 && [[ $(stat -c %U "/proc/$(systemctl show -P MainPID zorvak-phone)") == zorvak-phone ]] || return
+    address=$(aictl phone pair --json | jq -r .address)
+    base=${address%/#*}
+    ask() { curl -sk --max-time 10 -b "$out/jar" -c "$out/jar" -H 'X-Zorvak: 1' -H "Origin: $base" -d "$2" "$base/$1"; }
+    ask act '{"action": "stop"}' | has "not paired" && ask pair "{\"code\": \"${address#*#}\", \"name\": \"Test\"}" | has true || return
+    firewall-cmd --query-port=7433/tcp && ask act '{"action": "stop"}' && ! aictl run true || return
+    ask act '{"action": "resume"}' && aictl run true && ask alerts '{}' | has key || return
+    grep VmRSS "/proc/$(systemctl show -P MainPID zorvak-phone)/status" > "$out/phone.txt"
+    aictl phone off && ! curl -sk --max-time 5 "$base/" && ! firewall-cmd --query-port=7433/tcp && rm "$out/jar"
+}
+check "a paired phone stops and resumes agents" phone
+{ journalctl -u zorvak-phone --no-pager | tail -n 20; command -v tailscale; tailscale version; } >> "$out/phone.txt" 2>&1
 mcp() {
     printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
         '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |
@@ -150,6 +175,12 @@ check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
 aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
 picture working
+question() {
+    aictl run 'aictl person-ask "Delete the old photos?" --detail "240 files in Pictures/2019"' > "$out/question.txt" 2>&1 &
+    timeout 10 bash -c 'until aictl approval list | grep -q photos; do sleep 0.2; done' && sleep 3 && picture question &&
+        aictl approval answer "$(aictl approval list --json | jq '.[0].id')" no && wait $! && has '"no"' < "$out/question.txt"
+}
+check "a question shows on the desktop" question
 background() {
     local own=/var/home/tester/own.jpg first
     install -o tester -m 0600 "$out/desktop.jpg" "$own" && first=$(aictl background show) &&

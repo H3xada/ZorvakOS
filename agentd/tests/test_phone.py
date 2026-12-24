@@ -135,7 +135,7 @@ def test_a_phone_answers_stops_and_can_do_nothing_else(page, home):
         assert (status, answer["ok"]) == (200, False)
     assert mine.act("stop")[1]["ok"] and owner("status")["agents_stopped"]
     assert mine.act("resume")[1]["ok"] and not owner("status")["agents_stopped"]
-    assert owner("log")[0]["phone"] == "Mine"
+    assert next(e for e in owner("log") if e["action"] == "resume")["phone"] == "Mine"
 
 
 def events(mine):

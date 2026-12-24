@@ -11,7 +11,7 @@ qt_add_qml_module(zorvak-settings
     URI Zorvak
     QML_FILES
         qml/Agents.qml qml/AppRow.qml qml/Choose.qml qml/CutBox.qml qml/Entry.qml qml/Level.qml qml/Line.qml
-        qml/Note.qml qml/Press.qml qml/Settings.qml qml/SettingRow.qml qml/SideItem.qml qml/Store.qml
+        qml/Note.qml qml/Permissions.qml qml/Phones.qml qml/Press.qml qml/Settings.qml qml/SettingRow.qml qml/SideItem.qml qml/Store.qml
         qml/Toggle.qml qml/Wifi.qml
     SOURCES agentd.h
 )

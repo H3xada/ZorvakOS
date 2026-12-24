@@ -118,6 +118,15 @@ def _print_log(entries: list[dict]) -> None:
         print(f"{entry['id']:>5}  {when}  {entry.get('agent') or '-'}  {entry.get('action')} {args}  {outcome}")
 
 
+def _print_square(result: dict) -> None:
+    """The square for a phone's camera, two rows to a line, light around it also on a dark terminal."""
+    width = len(result["square"][0]) + 4
+    rows = ["0" * width] * 2 + [f"00{row}00" for row in result["square"]] + ["0" * width] * 3
+    for upper, lower in zip(rows[::2], rows[1::2], strict=False):
+        print("".join({"00": "█", "01": "▀", "10": "▄", "11": " "}[a + b] for a, b in zip(upper, lower, strict=True)))
+    print(f"Point your phone's camera at this, or open {result['address']}")
+
+
 def _save_pictures(result: dict, output: Path) -> dict:
     pictures, files = result["pictures"], []
     for number, picture in enumerate(pictures, 1):
@@ -150,6 +159,8 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False))
     elif action == "log":
         _print_log(result)
+    elif action == "phone_pair":
+        _print_square(result)
     elif action == "shell_run":
         sys.stdout.write(result["stdout"])
         sys.stderr.write(result["stderr"])
