@@ -42,7 +42,7 @@ PICKS = [
     "org.mozilla.firefox", "org.libreoffice.LibreOffice", "org.videolan.VLC", "com.spotify.Client",
     "com.discordapp.Discord", "org.telegram.desktop", "org.gimp.GIMP", "org.kde.krita", "org.inkscape.Inkscape",
     "org.blender.Blender", "com.obsproject.Studio", "org.kde.kdenlive", "org.audacityteam.Audacity",
-    "com.visualstudio.code", "md.obsidian.Obsidian", "org.mozilla.Thunderbird", "org.qbittorrent.qBittorrent",
+    "com.visualstudio.code", "md.obsidian.Obsidian", "org.mozilla.thunderbird_esr", "org.qbittorrent.qBittorrent",
     "com.bitwarden.desktop", "org.godotengine.Godot", "com.heroicgameslauncher.hgl", "org.prismlauncher.PrismLauncher",
     "windows:Notepad++.Notepad++", "windows:7zip.7zip", "windows:IrfanSkiljan.IrfanView",
     "windows:SumatraPDF.SumatraPDF", "windows:PeterPawlowski.foobar2000", "windows:WinSCP.WinSCP",
