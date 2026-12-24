@@ -205,7 +205,8 @@ class StoreActions(Base):
         kind = installer["InstallerType"]
         self._tell_progress(app["id"], "Preparing Windows")
         if not (prefix / "drive_c/windows").is_dir():
-            self._umu(prefix, [""])  # makes the Windows folder, and gets what Proton runs in the first time
+            # Makes the Windows folder, and gets what Proton runs in the first time.
+            self._umu(prefix, ["wineboot"])
         if kind in ("zip", "portable"):
             nested = installer.get("NestedInstallerType", "portable") if kind == "zip" else "portable"
             home = prefix / "drive_c/Program Files" / (re.sub(r"[^\w .+-]", "", app["name"]).strip(" .") or "Program")

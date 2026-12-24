@@ -199,7 +199,7 @@ stop_terminal() {
 check "stop ends an agent's command in a terminal but not the terminal program" stop_terminal
 editor() {
     printf 'one\ntwo\n' > /var/home/tester/notes.txt && chown tester: /var/home/tester/notes.txt &&
-        aictl editor open /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
+        aictl editor open --path /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
         aictl editor read | has zwei && has two < /var/home/tester/notes.txt &&
         aictl editor save && has zwei < /var/home/tester/notes.txt && [[ $(stat -c %U /var/home/tester/notes.txt) == tester ]]
 }
