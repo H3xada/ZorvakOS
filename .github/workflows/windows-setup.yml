@@ -57,6 +57,16 @@ jobs:
         with:
           name: ZorvakOS-Setup
 
+      - name: Find the newest installers
+        shell: powershell
+        run: |
+          $release = [Reflection.Assembly]::LoadFrom("$PWD\ZorvakOS-Setup.exe").GetType('ZorvakSetup.Release')
+          foreach ($version in 'zorvakos', 'zorvakos-nvidia') {
+              $found = $release.GetMethod('Newest').Invoke($null, @($version))
+              $found.Parts | Format-Table -AutoSize | Out-String -Width 200
+              "$($found.Size) bytes, $($found.Sum)"
+          }
+
       # A quick check of the program and of the test's own hands before the long tests.
       - name: Open, read and close it
         shell: powershell

@@ -18,7 +18,7 @@ unzip -qj "$work/net.zip" 'build/.NETFramework/v4.7.2/*.dll' -d "$work/net"
 resources=()
 for file in setup/*; do resources+=("-resource:$file,$(basename "$file")"); done
 references=()
-for name in mscorlib System System.Core System.Drawing System.Management System.Web.Extensions System.Windows.Forms; do references+=("-r:$work/net/$name.dll"); done
+for name in mscorlib System System.Core System.Drawing System.Management System.Windows.Forms; do references+=("-r:$work/net/$name.dll"); done
 mcs -noconfig -nostdlib -target:winexe -platform:anycpu -optimize+ -warnaserror+ -out:"$output/ZorvakOS-Setup.exe" \
     -win32res:"$work/setup.res" "${resources[@]}" "${references[@]}" ./*.cs
 rm -r "$work"

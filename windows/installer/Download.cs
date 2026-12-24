@@ -5,53 +5,81 @@ using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Web.Script.Serialization;
 
 namespace ZorvakSetup
 {
     /// <summary>One published installer: its parts in order and the SHA-256 of all of them together.</summary>
     class Release
     {
-        public string Name, Sum;
+        public string Sum;
         public readonly List<KeyValuePair<string, long>> Parts = new List<KeyValuePair<string, long>>();
         public long Size { get { return Parts.Sum(p => p.Value); } }
 
-        const string List = "https://api.github.com/repos/H3xada/ZorvakOS/releases?per_page=100";
+        // The feed of the releases page: GitHub's API allows only 60 questions an hour for one internet address,
+        // and many homes share theirs with others.
+        const string Page = "https://github.com/H3xada/ZorvakOS/releases";
         const int LastUntested = 7; // installers up to this number were published without a test install
 
-        /// <summary>Finds the newest installer for "zorvakos" or "zorvakos-nvidia".</summary>
+        /// <summary>Finds the newest complete installer for "zorvakos" or "zorvakos-nvidia".</summary>
         public static Release Newest(string version)
         {
-            string text;
+            string feed;
             try
             {
-                using (var response = Request(List, 0).GetResponse())
+                using (var response = Request(Page + ".atom", 0).GetResponse())
                 using (var reader = new StreamReader(response.GetResponseStream()))
-                    text = reader.ReadToEnd();
+                    feed = reader.ReadToEnd();
+                foreach (Match entry in Regex.Matches(feed, "<entry>.*?</entry>", RegexOptions.Singleline)) // newest first
+                {
+                    Match tag = Regex.Match(entry.Value, "<id>[^<]*/(" + version + @"-installer-(\d{1,9}))</id>");
+                    Match sum = Regex.Match(entry.Value, "SHA-256: ([0-9a-f]{64})");
+                    if (!tag.Success || !sum.Success || int.Parse(tag.Groups[2].Value) <= LastUntested) continue;
+                    var release = new Release { Sum = sum.Groups[1].Value };
+                    if (release.FindParts(Page + "/download/" + tag.Groups[1].Value + "/ZorvakOS.iso.")) return release;
+                }
             }
             catch (WebException problem)
             {
                 throw new SetupException("The list of installers could not be loaded. Check the internet connection and try again.", problem);
             }
-            var json = new JavaScriptSerializer { MaxJsonLength = 64 << 20 };
-            foreach (var item in json.Deserialize<List<Dictionary<string, object>>>(text)) // newest first
-            {
-                Match number = Regex.Match((string)item["tag_name"], "^" + version + @"-installer-(\d{1,9})$");
-                if (!number.Success || int.Parse(number.Groups[1].Value) <= LastUntested) continue;
-                Match sum = Regex.Match(item["body"] as string ?? "", "SHA-256: ([0-9a-f]{64})");
-                var release = new Release { Name = (string)item["name"], Sum = sum.Groups[1].Value };
-                var parts = ((System.Collections.IEnumerable)item["assets"]).Cast<Dictionary<string, object>>()
-                    .Where(a => Regex.IsMatch((string)a["name"], @"^ZorvakOS\.iso\.\d\d$"))
-                    .OrderBy(a => (string)a["name"], StringComparer.Ordinal).ToList();
-                for (int i = 0; i < parts.Count; i++)
-                {
-                    if ((string)parts[i]["name"] != "ZorvakOS.iso." + i.ToString("00")) parts.Clear();
-                    else release.Parts.Add(new KeyValuePair<string, long>((string)parts[i]["browser_download_url"], Convert.ToInt64(parts[i]["size"])));
-                }
-                // One that is still being uploaded has no parts, or only some; its checksum then fails.
-                if (sum.Success && parts.Count > 0) return release;
-            }
             throw new SetupException("There is no finished installer for this computer's graphics yet.");
+        }
+
+        // The ISO itself says how big it is, so one that is still being uploaded is noticed here.
+        bool FindParts(string address)
+        {
+            var volume = new byte[2048];
+            long partSize = SizeOf(address + "00", 32768, volume);
+            if (partSize == 0 || BitConverter.ToUInt32(volume, 0) != 0x30444301 /* 1, "CD0" */) return false;
+            long all = BitConverter.ToUInt32(volume, 80) * 2048L;
+            int count = (int)((all + partSize - 1) / partSize);
+            for (int i = 0; i < count; i++)
+                Parts.Add(new KeyValuePair<string, long>(address + i.ToString("00"), Math.Min(partSize, all - i * partSize)));
+            return SizeOf(Parts.Last().Key, 0, new byte[1]) == Parts.Last().Value;
+        }
+
+        // The size of a file, or 0 if it is not there; also reads a few bytes of it.
+        static long SizeOf(string address, long from, byte[] into)
+        {
+            HttpWebRequest request = Request(address, 0);
+            request.AddRange(from, from + into.Length - 1);
+            try
+            {
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (Stream body = response.GetResponseStream())
+                {
+                    for (int have = 0, got; have < into.Length; have += got)
+                        if ((got = body.Read(into, have, into.Length - have)) <= 0) return 0;
+                    Match size = Regex.Match(response.Headers["Content-Range"] ?? "", @"/(\d+)$");
+                    return size.Success ? long.Parse(size.Groups[1].Value) : 0;
+                }
+            }
+            catch (WebException problem)
+            {
+                var answer = problem.Response as HttpWebResponse;
+                if (answer != null && answer.StatusCode == HttpStatusCode.NotFound) return 0;
+                throw;
+            }
         }
 
         public static HttpWebRequest Request(string url, long from)

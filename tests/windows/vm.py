@@ -18,7 +18,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -336,16 +335,7 @@ def open_setup():
     return wait_page("next", "firmware", "look")
 
 
-def has_release(version):
-    """Whether the program would find an installer for this kind of graphics."""
-    request = urllib.request.Request("https://api.github.com/repos/H3xada/ZorvakOS/releases?per_page=100")
-    names = [release["tag_name"] for release in json.load(urllib.request.urlopen(request, timeout=60))]
-    return any(name.startswith(version + "-installer-") and int(name.rpartition("-")[2]) > 7 for name in names)
-
-
 def fill_account():
-    if not has_release("zorvakos"):
-        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose 1"))
     press("next")
     wait_page("download")
     VM.shot("account")

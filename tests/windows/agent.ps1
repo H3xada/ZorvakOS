@@ -53,7 +53,7 @@ public static System.Collections.Generic.List<IntPtr> Inside(IntPtr parent) {
 '@
 $windows = [Test.Windows]
 
-# The controls of ZorvakOS Setup by the words on them: press, fill, choose, read.
+# The controls of ZorvakOS Setup by the words on them: press, fill, read.
 function Main { (Get-Process ZorvakOS-Setup -ErrorAction Ignore | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle }
 function All($kind = '') {
     $main = Main
@@ -78,7 +78,6 @@ function Press($text) {
 }
 # Fields are counted from the top, from 0.
 function Fill($number, $text) { $windows::SendMessageW(@(All Field)[$number].Handle, 0x0C, [IntPtr]::Zero, [string]$text) | Out-Null }
-function Choose($number) { $windows::SendMessageW(@(All Choice)[0].Handle, 0x14E, [IntPtr]$number, [string]$null) | Out-Null }
 function Page {
     $lines = All | Where-Object Type -ne 'Other' | ForEach-Object { $_.Type + '|' + $_.Text }
     if ($lines) { $lines } else { 'closed' }
