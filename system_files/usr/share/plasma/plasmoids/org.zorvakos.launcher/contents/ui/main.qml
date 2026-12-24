@@ -24,7 +24,9 @@ PlasmoidItem {
         onClicked: root.expanded = !root.expanded
 
         Rectangle {
+            readonly property real gap: button.mapToItem(null, 0, 0).x // what the bar keeps free at its end
             anchors.fill: parent
+            anchors.leftMargin: gap < 10 ? -gap : 0
             color: root.expanded || button.containsMouse ? Qt.lighter(Kirigami.Theme.focusColor, 1.15) : Kirigami.Theme.focusColor
         }
         Kirigami.Icon {
