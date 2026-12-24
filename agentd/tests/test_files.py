@@ -30,7 +30,8 @@ def app(tmp_path, monkeypatch, server, call, folder):
     runtime = tmp_path / "run/1000"
     runtime.mkdir(parents=True, mode=0o700)
     monkeypatch.setattr(files, "RUNTIME_ROOT", tmp_path / "run")
-    env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "HOME": str(tmp_path), "LANG": "C.UTF-8",
+    # Dolphin does not start for root when sudo made it root.
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("SUDO_")}, "XDG_RUNTIME_DIR": str(runtime), "HOME": str(tmp_path), "LANG": "C.UTF-8",
            "XDG_DATA_HOME": str(tmp_path / "data"), "QT_QPA_PLATFORM": "offscreen"}  # fmt: skip
     window = subprocess.Popen(["dbus-run-session", str(COMMAND), str(folder)], env=env, start_new_session=True)
     limit = time.monotonic() + 30
