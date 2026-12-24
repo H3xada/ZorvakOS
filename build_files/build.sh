@@ -48,14 +48,6 @@ grep -q '^Exec=zorvak-files' /usr/share/applications/org.kde.dolphin.desktop
 chmod 0755 /usr/bin/zorvak-files
 /ctx/check-files.sh
 
-# The Settings and Store apps, built in the Containerfile. The check starts them
-# far enough to see that this system has the libraries they were built with.
-# icoutils takes the icons out of Windows programs.
-packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
-cp -av /ctx/apps/. /
-zorvak-settings --check
-zorvak-store --check
-
 # The ZorvakOS desktop: its look, bar, launcher, agent panel and lock screen are in
 # system_files, its window frames are compiled in the Containerfile.
 packages jetbrains-mono-fonts rsms-inter-fonts
@@ -78,6 +70,14 @@ set -x
 # takes its picture from its own file.
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
+
+# The Settings and Store apps, built in the Containerfile. The check starts them
+# far enough to see that this system has the libraries they were built with.
+# icoutils takes the icons out of Windows programs.
+packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
+cp -av /ctx/apps/. /
+zorvak-settings --check
+zorvak-store --check
 
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
@@ -111,8 +111,11 @@ rm /tmp/files
 install -D -m 0644 "/tmp/$proton-x86_64.tar.gz" "/usr/share/zorvakos/proton/$proton.tar.gz"
 rm "/tmp/$proton-x86_64.tar.gz"
 
-# Steam is there when someone opens it, not at every sign-in.
-rm -fv /etc/skel/.config/autostart/steam.desktop /etc/xdg/autostart/steam.desktop
+# Steam and Bazzite's welcome window are there when someone opens them, not at every
+# sign-in, and Bazzite's announcements are not about this system.
+for name in steam bazzite-portal bazzite-announcement; do
+    rm -fv {/etc/skel/.config,/etc/xdg}/autostart/"$name".desktop
+done
 ls /etc/skel/.config/autostart /etc/xdg/autostart || true
 
 chmod 0755 /usr/bin/zorvak-browser

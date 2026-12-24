@@ -23,7 +23,7 @@ from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
-CHANGES = ("setting_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
+CHANGES = ("setting_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
 log = logging.getLogger("agentd")
 
 
@@ -68,9 +68,9 @@ class Service:
             log.info("%s %s failed: %s", action_id, action, message)
             return {"ok": False, "id": action_id, "error": message}
         self.journal.write(action_id, "done")
+        self.feed.ended(action_id)
         if action not in APP_LOOKS and action.startswith(CHANGES):
             self._changed.write_text(str(action_id))
-        self.feed.ended(action_id)
         log.info("%s %s done", action_id, action)
         return {"ok": True, "id": action_id, "result": result}
 

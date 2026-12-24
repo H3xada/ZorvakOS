@@ -62,10 +62,9 @@ READ_ONLY = {
     "status", "log", "restore_points", "boot_status", "kernel_setting_get", "device_list", "package_search",
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
-    "browser_picture", "shell_list", "shell_read", "editor_list", "editor_read",
+    "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
     "files_read", "files_commands",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
-    "background_show",
 }  # fmt: skip
 
 
