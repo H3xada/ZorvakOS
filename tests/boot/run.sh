@@ -36,7 +36,7 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
 
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-for file in starts results image speed load first-status state console kwrite-tree browser screen press-exe events failed journal-end serial; do
+for file in starts results image speed load processes first-status state login console programs kwrite-tree browser screen press-exe events failed journal-end serial; do
     [[ -s $output/$file.txt ]] || continue
     echo "::group::$file"
     tail -c 12000 "$output/$file.txt" | tr -d '\033\r'

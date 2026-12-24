@@ -19,6 +19,8 @@ CHROMIUM = os.environ.get("ZORVAK_CHROMIUM", "chromium-browser").split()
 LIMIT = 256 * 1024 * 1024  # a page's pictures and answers can be large
 OPTIONS = [
     "--class=zorvak-browser", "--no-first-run", "--no-default-browser-check", "--ozone-platform-hint=auto",
+    # KDE's wallet would stop the first start with questions that nobody but a person can answer.
+    "--password-store=basic",
     # Pages behind other windows keep working for agents.
     "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
 ]  # fmt: skip

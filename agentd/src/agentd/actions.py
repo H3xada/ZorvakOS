@@ -22,6 +22,7 @@ from .screen import Screen
 from .web import WebActions
 from .work import WorkActions
 
+PROTON = "/usr/share/zorvakos/proton"
 PREFIXES = ".local/share/agentd/prefixes"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
@@ -193,7 +194,7 @@ class Actions(MachineActions, WorkActions, WebActions):
 
         Each prefix is a separate Windows folder with its own C: drive. Use the
         same prefix for an installer and the program it installs. The first run
-        downloads Proton. Creates a restore point first.
+        takes longer, because it downloads what Proton runs in. Creates a restore point first.
         """
         target = self._path(path)
         if not target.is_file():
@@ -201,10 +202,10 @@ class Actions(MachineActions, WorkActions, WebActions):
         folder = self._prefix(prefix)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        started = self._open_in_desktop(
-            ["umu-run", str(target), *(arguments or [])],
-            {"WINEPREFIX": str(folder), "GAMEID": "umu-default"},
-        )
+        env = {"WINEPREFIX": str(folder), "GAMEID": "umu-default"}
+        if Path(PROTON).is_dir():
+            env["PROTONPATH"] = PROTON
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], env)
         return {**started, "c_drive": str(folder / "drive_c")}
 
     def exe_prefixes(self) -> list[str]:

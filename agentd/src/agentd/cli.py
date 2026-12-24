@@ -161,6 +161,8 @@ def main() -> int:
         sys.stdout.write(result["text"])
     elif isinstance(result, str):
         print(result)
+    elif isinstance(result, dict) and isinstance(result.get("page"), str):
+        print(*(f"{key}: {value}" for key, value in result.items() if key != "page"), "", result["page"], sep="\n")
     else:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
