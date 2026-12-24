@@ -131,14 +131,14 @@ class Machine:
             source = OVMF / ("OVMF_VARS_4M.ms.fd" if secure else "OVMF_VARS_4M.fd")
             sh("qemu-img", "convert", "-f", "raw", "-O", "qcow2", source, self.vars)
 
-    def start(self, *extra, until_restart=False, online=True):
+    def start(self, *extra, until_restart=False, online=True, disk_first=False):
         socket_path = self.folder / "qmp"
         socket_path.unlink(missing_ok=True)
         command = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time",
                    "-smp", "4", "-m", "4G", "-rtc", "base=utc", "-vga", "std", "-display", "none", "-usb", "-device", "usb-tablet",
                    "-machine", "q35,smm=on" if self.secure else "q35",
                    "-drive", f"if=none,id=disk,format=qcow2,file={self.disk},cache=unsafe,discard=unmap",
-                   "-device", "ide-hd,bus=ide.0,drive=disk,rotation_rate=1",
+                   "-device", "ide-hd,bus=ide.0,drive=disk,rotation_rate=1" + (",bootindex=0" if disk_first else ""),
                    "-drive", f"if=none,id=other,format=qcow2,file={self.other}",
                    "-device", "ide-hd,bus=ide.1,drive=other",
                    "-nic", "user,model=e1000e,guestfwd=tcp:10.0.2.100:8111-cmd:nc -N 127.0.0.1 8111" + ("" if online else ",restrict=on"), "-qmp", f"unix:{socket_path},server,nowait"]
@@ -260,8 +260,9 @@ def install_windows(vm, windows_iso):
     log("Installing Windows")
     vm.start("-drive", f"if=none,id=windows,media=cdrom,readonly=on,file={windows_iso}", "-device", "ide-cd,bus=ide.2,drive=windows,bootindex=1",
              "-drive", f"if=none,id=answers,media=cdrom,readonly=on,format=raw,file={vm.folder}/answers.iso", "-device", "ide-cd,bus=ide.3,drive=answers",
-             online=False)  # else Windows spends up to an hour on updates before the first start
-    for _ in range(12):  # "Press any key to boot from CD"
+             online=False,  # no updates before the first start
+             disk_first=True)  # only here: later starts must follow the firmware's own list
+    for _ in range(20):  # "Press any key to boot from CD"
         vm.ask("send-key", keys=[{"type": "qcode", "data": "ret"}])
         time.sleep(1)
     for minute in range(40):
