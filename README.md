@@ -31,7 +31,7 @@ agent can work with the computer directly.
 - **You stay in charge.** One shortcut stops all agents. You can undo many of their actions, and every
   action is logged.
 - **Linux and Windows programs.** It is based on [Bazzite](https://bazzite.gg), a Linux system that can also
-  run many Windows programs. Opening `.exe` files in ZorvakOS is still being fixed.
+  run many Windows programs.
 
 It is free and open source, for anyone to use or change.
 
@@ -43,29 +43,29 @@ It is free and open source, for anyone to use or change.
 | **Settings** | **Store** |
 | <img src="docs/images/settings.png" width="400" alt="Settings app open on the Look page, with colors and backgrounds"> | <img src="docs/images/store.png" width="400" alt="Store app listing Linux and Windows programs with Install buttons"> |
 
-These are real pictures from test sessions. The Shadow look and these apps, except Files, are **not in the published
-system yet**. What you get today is the standard KDE desktop.
+These are real pictures from test sessions. The apps are in the published system. The Shadow look is **not yet**:
+what you get today is the standard KDE desktop.
 
 ## What works today
 
 | Status | What |
 | --- | --- |
-| ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, agent control of the system, reading and pressing buttons, typing, stop and undo, the browser, the files app, and news about notifications, crashes and failed services |
-| 🔧 **Failed, being fixed** | Windows programs |
-| 📦 **Built, not published yet** | The Shadow desktop, and the terminal, editor, settings and store apps |
-| ❔ **Not tested yet** | Real computers and joining Wi-Fi |
+| ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and reading what is in it, the browser, files, settings and store apps, and news about notifications, crashes and failed services |
+| 🔧 **Failed, being fixed** | Agents working in the terminal app, and installing Windows programs from the store |
+| 📦 **Tested, not published yet** | The Shadow desktop |
+| ❔ **Not tested yet** | Real computers, joining Wi-Fi, and agents working in the text editor |
 
-This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51650355848) on 24 December
-2026: 29 checks passed and 7 failed, all because Windows programs did not open. Newer runs are under
+This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51660563919) on 24 December
+2026: 41 checks passed and 7 failed. Newer runs are under
 [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 
 The newest installers on the [releases page](https://github.com/H3xada/ZorvakOS/releases) install and start in a
-virtual machine, but **can't open `.exe` programs yet**. To hear about the next ones, press **Watch** at the top
-of this page, then **Custom** and **Releases**.
+virtual machine. To hear about the next ones, press **Watch** at the top of this page, then **Custom** and
+**Releases**.
 
-If you want to look around anyway, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
+To look around, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
 follow the [install guide](docs/install.md). It also has the steps for a real computer, which **erase
 everything on its disk**.
 
