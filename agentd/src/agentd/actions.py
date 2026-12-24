@@ -439,7 +439,8 @@ class Actions:
         if record["kind"] == "checkpoint" and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
-                subprocess.run(command, capture_output=True)
+                if shutil.which(command[0]):
+                    subprocess.run(command, capture_output=True)
 
     @staticmethod
     def _reverse(action: str, args: dict) -> None:
