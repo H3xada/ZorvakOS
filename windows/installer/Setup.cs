@@ -49,7 +49,7 @@ namespace ZorvakSetup
             else if (memory < 7 * GB) c.Notes.Add("The computer has " + Size(memory) + " of memory. ZorvakOS runs best with 8 GB, so expect it to be slow.");
 
             if (OnBattery()) c.Stops.Add("The computer runs on its battery. Plug in the charger.");
-            if (BitLocker.IsOn()) c.Notes.Add("BitLocker is on. It is paused for the next few starts, so it does not ask for its recovery key.");
+            if (BitLocker.IsOn()) c.Notes.Add("This disk is encrypted (BitLocker, or \"device encryption\" in Windows Home). That is paused for the next few starts, so Windows does not ask for the recovery key.");
             c.SecureBoot = Firmware.SecureBoot();
             // From the GTX 16 series on (0x1E00), the newer NVIDIA driver works.
             c.HasNewNvidia = Ask("SELECT PNPDeviceID FROM Win32_VideoController", "PNPDeviceID")

@@ -187,7 +187,8 @@ namespace ZorvakSetup
                 content.Add(Line("secureboot", "Secure Boot is on, and ZorvakOS does not start with it. Turn it off in the computer's firmware settings: " +
                     "look for \"Secure Boot\" under Security or Boot, set it to Disabled, and save. Then open this program again.", Look.Text));
                 if (computer.Disk != null && BitLocker.IsOn())
-                    content.Add(Line("note", "BitLocker is on. This button pauses it for the next few starts. Have your recovery key ready anyway; it is at aka.ms/myrecoverykey.", Look.Quiet));
+                    content.Add(Line("note", "This disk is encrypted (BitLocker, or \"device encryption\" in Windows Home). Changing Secure Boot can make Windows ask for the recovery key. " +
+                        "This button pauses the encryption lock for the next few starts to avoid that. Have the key ready anyway: it is at aka.ms/myrecoverykey.", Look.Quiet));
                 content.Add(Line("save", "The button restarts the computer. Save your work first.", Look.Quiet));
                 content.Add(Row(Do("firmware", "Restart into firmware settings", true, () => Run("Restarting", _ => Setup.OpenFirmwareSettings(), () => { })),
                     Do("close", "Close", false, Close)));
