@@ -1,9 +1,9 @@
+# shellcheck shell=bash
 # The defaults of the ZorvakOS desktop, for every account that did not choose
 # something else. Read by build.sh, which says what set_ does: FILE GROUP KEY VALUE.
 set_ kdeglobals KDE LookAndFeelPackage org.zorvakos.shadow
 set_ kdeglobals KDE widgetStyle Breeze
 set_ kdeglobals General ColorScheme Shadow
-set_ kdeglobals General AccentColor ""
 set_ kdeglobals General font "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 set_ kdeglobals General menuFont "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 set_ kdeglobals General toolBarFont "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"

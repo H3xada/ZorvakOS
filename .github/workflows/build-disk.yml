@@ -62,7 +62,7 @@ jobs:
           sudo chown -R "$USER" "$OUTPUT"
           sudo podman rmi --all --force > /dev/null
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 ovmf qemu-system-x86
+          sudo apt-get install -y gcc-mingw-w64-x86-64 ovmf qemu-system-x86 socat
           sudo chmod 0666 /dev/kvm
           iso=$(find "$OUTPUT" -name '*.iso' -print -quit)
           tests/boot/install.sh "$iso" "$RUNNER_TEMP/installed.qcow2"

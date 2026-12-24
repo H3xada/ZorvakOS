@@ -15,6 +15,12 @@ COPY build_files/build-files.sh /build-files.sh
 COPY files /files
 RUN /build-files.sh
 
+# The compiled parts of the ZorvakOS desktop
+FROM ${BASE_IMAGE} AS desktop
+COPY build_files/build-desktop.sh /build-desktop.sh
+COPY desktop /desktop
+RUN /build-desktop.sh
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
@@ -22,6 +28,7 @@ COPY system_files /system_files
 COPY agentd /agentd
 COPY --from=windows /look.exe /look.exe
 COPY --from=files /zorvakfiles.so /zorvakfiles.so
+COPY --from=desktop /out /desktop
 
 # Base Image
 FROM ${BASE_IMAGE}
