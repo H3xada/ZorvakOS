@@ -345,7 +345,7 @@ def has_release(version):
 
 def fill_account():
     if not has_release("zorvakos"):
-        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose 'NVIDIA GTX 16, RTX 20 or newer'"))
+        log("No AMD and Intel installer yet, so this uses the NVIDIA one: " + COMMANDS.run("Choose 1"))
     press("next")
     wait_page("download")
     VM.shot("account")

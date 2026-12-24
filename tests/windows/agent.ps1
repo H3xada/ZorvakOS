@@ -35,39 +35,52 @@ if (-not $Command) {
     }
 }
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$automation = [System.Windows.Automation.AutomationElement]
-$scope = [System.Windows.Automation.TreeScope]
-# The controls of ZorvakOS Setup by the words on them, used as a person would: press, fill, choose, read.
-$types = [System.Windows.Automation.ControlType]
-function All {
-    $named = New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, 'ZorvakOS Setup'
-    foreach ($window in $automation::RootElement.FindAll($scope::Children, $named)) {
-        $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+Add-Type -Namespace Test -Name Windows -MemberDefinition @'
+public delegate bool Each(IntPtr window, IntPtr extra);
+[DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr extra);
+[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr a, IntPtr b);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr a, string b);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr a, System.Text.StringBuilder b);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
+public static System.Collections.Generic.List<IntPtr> Inside(IntPtr parent) {
+    var found = new System.Collections.Generic.List<IntPtr>();
+    EnumChildWindows(parent, delegate(IntPtr w, IntPtr e) { if (IsWindowVisible(w)) found.Add(w); return true; }, IntPtr.Zero);
+    return found;
+}
+'@
+$windows = [Test.Windows]
+
+# The controls of ZorvakOS Setup by the words on them: press, fill, choose, read.
+function Main { (Get-Process ZorvakOS-Setup -ErrorAction Ignore | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle }
+function All($kind = '') {
+    $main = Main
+    if (-not $main) { return }
+    foreach ($handle in $windows::Inside($main)) {
+        $class = New-Object Text.StringBuilder 200
+        $windows::GetClassNameW($handle, $class, 200) | Out-Null
+        $type = switch -regex ("$class") { '\.button\.' { 'Button' } '\.static\.' { 'Text' } '\.edit\.' { 'Field' } '\.combobox\.' { 'Choice' } default { 'Other' } }
+        if ($kind -and $type -ne $kind) { continue }
+        $text = New-Object Text.StringBuilder 4000
+        if ($type -ne 'Field') { $windows::SendMessageW($handle, 0x0D, [IntPtr]4000, $text) | Out-Null }
+        [pscustomobject]@{ Handle = $handle; Type = $type; Text = "$text" -replace '\s+', ' ' }
     }
 }
-function Use($control, $pattern) { $control.GetCurrentPattern(([type]"System.Windows.Automation.$pattern")::Pattern) }
 function Press($text) {
-    $button = All | Where-Object { $_.Current.ControlType -eq $types::Button -and $_.Current.Name -eq $text } | Select-Object -First 1
+    $button = All Button | Where-Object Text -eq $text | Select-Object -First 1
     if (-not $button) { throw "no button $text" }
-    if (-not $button.Current.IsEnabled) { throw "$text cannot be pressed" }
-    (Use $button InvokePattern).Invoke()
+    if (-not $windows::IsWindowEnabled($button.Handle)) { throw "$text cannot be pressed" }
+    $windows::SetForegroundWindow((Main)) | Out-Null
+    $windows::PostMessageW($button.Handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Start-Sleep 1
 }
 # Fields are counted from the top, from 0.
-function Fill($number, $text) {
-    $field = @(All | Where-Object { $_.Current.ClassName -match '\.EDIT\.' })[$number]
-    (Use $field ValuePattern).SetValue($text)
-}
-function Choose($text) {
-    $box = All | Where-Object { $_.Current.ControlType -eq $types::ComboBox } | Select-Object -First 1
-    (Use $box ExpandCollapsePattern).Expand()
-    Start-Sleep 1
-    $item = $box.FindFirst($scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition $automation::NameProperty, $text))
-    (Use $item SelectionItemPattern).Select()
-    (Use $box ExpandCollapsePattern).Collapse()
-}
+function Fill($number, $text) { $windows::SendMessageW(@(All Field)[$number].Handle, 0x0C, [IntPtr]::Zero, [string]$text) | Out-Null }
+function Choose($number) { $windows::SendMessageW(@(All Choice)[0].Handle, 0x14E, [IntPtr]$number, [string]$null) | Out-Null }
 function Page {
-    $lines = All | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + '|' + ($_.Current.Name -replace '\s+', ' ') }
+    $lines = All | Where-Object Type -ne 'Other' | ForEach-Object { $_.Type + '|' + $_.Text }
     if ($lines) { $lines } else { 'closed' }
 }
 
