@@ -31,6 +31,7 @@ class Service:
         self.watch = Watch(config, self.processes)
         self.actions = Actions(config, self.journal, self.processes)
         self.actions._news = self.watch.news
+        self.actions._watch = self.watch
         self.actions._run_step = self._run
         self._known = all_actions()
 
@@ -140,6 +141,7 @@ def main() -> None:
     with Server(Config()) as server:
         server.service.watch.start()
         server.service.actions._follow_browser()
+        server.service.actions._follow_apps()
         log.info("agentd is ready")
         server.serve_forever()
 

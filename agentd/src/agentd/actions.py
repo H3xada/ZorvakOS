@@ -3,8 +3,8 @@
 Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, programs, the screen, settings and
-the owner's controls; web.py the browser, machine.py the layers under the desktop, and work.py
-what makes agents need fewer steps.
+the owner's controls; web.py the browser, apps.py the terminal and editor that people see, machine.py
+the layers under the desktop, and work.py what makes agents need fewer steps.
 """
 
 import base64
@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from .apps import AppActions
 from .base import ActionError, system
 from .desktop import find_desktop
 from .machine import MachineActions
@@ -30,7 +31,7 @@ OWNER_ACTIONS = {"undo", "restore", "resume"}
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
-class Actions(MachineActions, WorkActions, WebActions):
+class Actions(MachineActions, WorkActions, WebActions, AppActions):
     def __init__(self, *args):
         super().__init__(*args)
         self._screen = Screen(self._processes)
@@ -448,7 +449,7 @@ def all_actions() -> dict[str, object]:
     """Every action by name, grouped the way they are written."""
     return {
         name: function
-        for group in (Actions, WebActions, MachineActions, WorkActions)
+        for group in (Actions, WebActions, AppActions, MachineActions, WorkActions)
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

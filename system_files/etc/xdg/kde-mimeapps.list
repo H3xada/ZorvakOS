@@ -3,3 +3,4 @@ text/html=zorvak-browser.desktop
 application/xhtml+xml=zorvak-browser.desktop
 x-scheme-handler/http=zorvak-browser.desktop
 x-scheme-handler/https=zorvak-browser.desktop
+text/plain=org.kde.kate.desktop
