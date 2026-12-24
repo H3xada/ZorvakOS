@@ -7,7 +7,9 @@ which exit code, and types into whatever runs there.
 """
 
 import base64
+import ctypes
 import json
+import os
 import socket
 import time
 from collections.abc import Callable
@@ -21,6 +23,29 @@ NAME, ENDED = "zorvak_name", "zorvak_ended"  # what a terminal remembers; termin
 NOT_STARTED = 1.5  # seconds after which a command that did not start will not
 # Shells keep what this takes off the line, and Ctrl+Y brings it back.
 CLEAR_LINE = "\x05\x15"
+
+
+SETRESUID = 117 if os.uname().machine == "x86_64" else 147
+
+
+def _connect_as_owner(line: socket.socket, path: Path) -> None:
+    """Connect as the person whose terminal it is, because kitty turns everyone else away, root too.
+
+    os.seteuid would change all of agentd; the system call itself changes only
+    the thread that makes it.
+    """
+    call, unchanged = ctypes.CDLL(None, use_errno=True).syscall, ctypes.c_long(-1)
+    owner, own = path.stat().st_uid, os.geteuid()
+    if owner == own:
+        line.connect(str(path))
+        return
+    if call(ctypes.c_long(SETRESUID), unchanged, ctypes.c_long(owner), unchanged):
+        raise OSError(ctypes.get_errno(), "Could not become the owner of the terminal")
+    try:
+        line.connect(str(path))
+    finally:
+        if call(ctypes.c_long(SETRESUID), unchanged, ctypes.c_long(own), unchanged):
+            os._exit(1)  # never goes on with the wrong rights; systemd starts agentd again
 
 
 class Terminal:
@@ -60,7 +85,7 @@ class Terminals:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
             line.settimeout(10)
             try:
-                line.connect(str(self._path()))
+                _connect_as_owner(line, self._path())
                 line.sendall(data)
                 while answer and not reply.endswith(END):
                     part = line.recv(1 << 20)

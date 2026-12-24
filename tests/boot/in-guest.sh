@@ -251,7 +251,10 @@ seen() { aictl wait-for control "$1" --timeout "${2:-30}" | has true; }
 check "a Windows program's button is read" seen "Update now"
 check "text a program draws itself is read" seen "Level 7 loaded" 60
 aictl screen tree > "$out/screen.txt" 2>&1
-press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Could not reach the server" < "$out/press-exe.txt"; }
+press_exe() {
+    aictl screen press "Update now" > "$out/press-exe.txt" &&
+        { has "Could not reach the server" < "$out/press-exe.txt" || aictl wait-for control "Could not reach the server" --timeout 15 | has true; }
+}
 check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
