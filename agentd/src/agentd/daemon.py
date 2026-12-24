@@ -12,18 +12,25 @@ import socketserver
 import struct
 import subprocess
 import threading
+import time
 from pathlib import Path
 
-from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, Actions, all_actions
+from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, OWNER_ONLY, Actions, all_actions
+from .approvals import Approvals, Refused
 from .config import Config
-from .feed import Feed
+from .feed import HANDS, Feed, words
 from .journal import Journal
+from .permissions import detail
 from .processes import Processes, Stopped
 from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
 CHANGES = ("setting_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
+# An agent could press a button that is meant for the owner. So right after it used the mouse or
+# the keyboard, such a press does not count.
+HANDS_OFF = 1.5
+SHELLS = {"bash", "sh", "zsh", "fish", "dash", "systemd", "init", "sudo", "su"}
 log = logging.getLogger("agentd")
 
 
@@ -37,7 +44,15 @@ class Service:
         self.actions._news = self.watch.news
         self.actions._watch = self.watch
         self.actions._run_step = self._run
-        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records)
+        self.approvals = Approvals(lambda: self.processes.stopped, self.watch.news.add, lambda: self.feed.touch())
+        self.actions._approvals = self.approvals
+        self.actions._who = _reader
+        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records, self.approvals.open)
+        self._hands, self._hands_used = 0, float("-inf")  # steps of agents with mouse or keyboard now, and the last one
+        self._counting = threading.Lock()
+        self._agents: set[int] = set()  # programs that started an MCP server, so what they start is theirs
+        self.actions._phones.serve(self.feed, lambda action, args, phone: self._run(
+            action, args, {"agent": "owner", "via": "phone", "phone": phone, "pid": os.getpid(), "uid": os.getuid()}))
         self._known = all_actions()
         # The Settings and Store apps watch this file, to show what an agent changed right away.
         self._changed = config.socket.parent / "changed"
@@ -46,8 +61,12 @@ class Service:
         if request["action"] == "adopt":
             return self._adopt(pid)
         caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
+        if caller["via"] == "phone":
+            caller["via"] = "mcp"  # only the line for phones, which checks who it is, may say so
         if caller["via"] == "app":
             return self._run_for_app(request["action"], request.get("args", {}), caller)
+        if caller["via"] == "mcp":
+            self._remember_agent(pid)
         self.watch.agent_works()
         reply = self._run(request["action"], request.get("args", {}), caller)
         news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
@@ -60,7 +79,11 @@ class Service:
         try:
             self._check(action, args, caller["via"], caller["pid"])
             self.actions._current.id, self.actions._current.caller = action_id, caller
-            result = getattr(self.actions, action)(**args)
+            is_agent = self._is_agent(caller["via"], caller["pid"])
+            if is_agent:
+                self._ask_first(action, args, caller)
+            with self._using_hands() if is_agent and action in HANDS else contextlib.nullcontext():
+                result = getattr(self.actions, action)(**args)
         except Exception as error:
             message = str(error) or type(error).__name__
             self.journal.write(action_id, "failed", error=message)
@@ -90,12 +113,55 @@ class Service:
         if action not in self._known:
             raise ValueError(f"Unknown action: {action}")
         inspect.signature(self._known[action]).bind(None, **args)
-        is_agent = via not in ("cli", "app") or self.processes.contains(pid)
-        if action == "resume" and is_agent:
-            raise PermissionError("Only the owner can resume, with 'aictl resume' in their own terminal")
+        is_agent = self._is_agent(via, pid)
+        if action in OWNER_ONLY:
+            if is_agent or (via != "phone" and action != "resume" and self._agents.intersection(self.processes.above(pid))):
+                raise PermissionError(f"Only the owner can do this, with 'aictl {action.replace('_', ' ', 1)}' in "
+                                      "their own terminal, or on the desktop")  # fmt: skip
+            if via != "phone" and (self._hands or time.monotonic() - self._hands_used < HANDS_OFF):
+                raise PermissionError("An agent used the mouse or keyboard just now, so this did not count. Try again")
         if self.processes.stopped and action not in ALWAYS_ALLOWED:
-            if is_agent or not (action in OWNER_ACTIONS or via == "app"):
+            if is_agent or not (action in OWNER_ACTIONS or via in ("app", "phone")):
                 raise Stopped
+
+    def _is_agent(self, via: str, pid: int) -> bool:
+        return via not in ("cli", "app", "phone") or self.processes.contains(pid)
+
+    @contextlib.contextmanager
+    def _using_hands(self):
+        with self._counting:
+            self._hands += 1
+        try:
+            yield
+        finally:
+            with self._counting:
+                self._hands, self._hands_used = self._hands - 1, time.monotonic()
+
+    def _remember_agent(self, pid: int) -> None:
+        """An agent can run commands of its own next to its MCP server; those are not the owner's."""
+        with contextlib.suppress(OSError):
+            parent = self.processes.above(pid)[:1]
+            if parent and Path(f"/proc/{parent[0]}/comm").read_text().strip() not in SHELLS:
+                self._agents = {p for p in self._agents if Path(f"/proc/{p}").exists()} | set(parent)
+
+    def _ask_first(self, action: str, args: dict, caller: dict) -> None:
+        """Wait for the person when they want to be asked about steps like this one."""
+        if self.actions._permissions.level == "full":
+            return
+        while True:
+            about = self.actions._about(action, args)
+            kinds = self.actions._permissions.to_ask(action, args, about)
+            if not kinds:
+                return
+            shown = detail(action, args, {**about, "kinds": kinds})
+            # What was allowed must still be what happens: not another button with the same name.
+            meant = {k: v for k, v in about.items() if k not in ("screen", "focus", "page")}
+            if not self.approvals.ask(_reader(caller), caller["agent"], words(action, args, running=True), shown, kinds,
+                                      [action, args, meant], lambda: Path(f"/proc/{caller['pid']}").exists()):  # fmt: skip
+                raise Refused("The person said no to this step. Do not try to do the same in another way")
+            now = self.actions._about(action, args)
+            if {k: now.get(k) for k in meant} == meant:
+                return
 
     def _adopt(self, pid: int) -> dict:
         """Put the caller under the stop button; used by 'aictl agent'."""
@@ -179,6 +245,7 @@ def main() -> None:
         server.service.actions._follow_browser()
         server.service.actions._follow_apps()
         server.service.actions._follow_files()
+        server.service.actions._phones.start()
         log.info("agentd is ready")
         server.serve_forever()
 
