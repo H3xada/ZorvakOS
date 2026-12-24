@@ -70,6 +70,10 @@ def test_shared_terminal(terminal, call, home):
     assert run(command='pwd; echo "$X"')["output"] == f"{home}\n5"
     assert run(command="for i in 1 2; do\necho $i\ndone\ncat <<A\nit's\nA")["output"] == "1\n2\nit's"
     assert run(command="# nothing")["still_running"] is False
+    assert run(command="true")["output"] == ""
+    assert run(command="printf x")["output"] == "x"
+    assert run(command="printf 'a\\nb'")["output"] == "a\nb"
+    assert run(command="printf %0500d 7")["output"] == "7".zfill(500)
     assert run(command="seq 5000")["output"].splitlines()[-1] == "5000"
     assert "hello" in call("shell_read", name="work", whole=True)
 
