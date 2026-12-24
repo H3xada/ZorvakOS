@@ -8,6 +8,7 @@ desktop, and work.py what makes agents need fewer steps.
 """
 
 import base64
+import json
 import os
 import re
 import shutil
@@ -25,6 +26,7 @@ from .work import WorkActions
 
 PROTON = "/usr/share/zorvakos/proton"
 PREFIXES = ".local/share/agentd/prefixes"
+BACKGROUND = "/usr/libexec/zorvak-background"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
 # May run while agents are stopped, but only when asked for on the command line.
@@ -312,6 +314,30 @@ class Actions(MachineActions, WorkActions, WebActions, FilesActions):
             "kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, "--", value
         )
         return f"{key} is now {value}"
+
+    def background_show(self) -> dict:
+        """Say which pictures are behind the desktop and the lock screen, and which ones ZorvakOS came with."""
+        return json.loads(self._as_desktop_user(BACKGROUND, "show"))
+
+    def background_set(self, desktop: str = "", lock: str = "") -> dict:
+        """Put a picture behind the desktop, the lock screen or both; one left out stays as it is. Can be undone.
+
+        Takes the full path of any picture the person at the computer may read.
+        """
+        chosen = {"desktop": desktop, "lock": lock}
+        chosen = {where: str(self._path(picture)) for where, picture in chosen.items() if picture}
+        if not chosen:
+            raise ActionError("Name a picture for the desktop, the lock screen or both")
+        before = self.background_show()
+        self._reversible("change the background", "background_set", **{where: before[where] for where in chosen})
+        for where, picture in chosen.items():
+            self._as_desktop_user(BACKGROUND, "set", picture, "--where", where)
+        return self.background_show()
+
+    def background_reset(self) -> dict:
+        """Bring back the backgrounds ZorvakOS came with. Can be undone."""
+        now = self.background_show()
+        return self.background_set(now["default"], now["default_lock"])
 
     def _as_desktop_user(self, *command: str) -> str:
         desktop = find_desktop()

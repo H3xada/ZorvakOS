@@ -50,6 +50,8 @@ WORDS = {
     "browser_press": ("Pressing on a web page:", "Pressed on a web page:", "name"),
     "browser_fill": ("Filling in a web page", "Filled in a web page", ""),
     "setting_set": ("Changing the setting", "Changed the setting", "key"),
+    "background_set": ("Changing the background", "Changed the background", ""),
+    "background_reset": ("Bringing back the first background", "Brought back the first background", ""),
     "service_control": ("Changing the service", "Changed the service", "name"),
     "network_wifi_connect": ("Joining", "Joined", "name"),
     "system_update": ("Updating the system", "Updated the system", ""),

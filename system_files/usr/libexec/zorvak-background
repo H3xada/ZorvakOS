@@ -58,6 +58,8 @@ def shell(script: str) -> str:
 
 def readable(picture: str) -> Path:
     path = Path(picture).expanduser().absolute()
+    if (path / "contents/images").is_dir():
+        return path  # a wallpaper package, with the picture in several sizes
     try:
         with open(path, "rb") as file:
             start = file.read(512)

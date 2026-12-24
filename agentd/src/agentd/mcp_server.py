@@ -57,7 +57,7 @@ READ_ONLY = {
     "status", "log", "restore_points", "boot_status", "kernel_setting_get", "device_list", "package_search",
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
-    "browser_picture", "files_read", "files_commands",
+    "browser_picture", "files_read", "files_commands", "background_show",
 }  # fmt: skip
 
 
