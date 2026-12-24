@@ -11,15 +11,18 @@ pictures of the screen, and joining Wi-Fi.
 
 Try it in a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and share no folders with it.
 
+**From the installer.** Open the newest installer under
+[Releases](https://github.com/H3xada/ZorvakOS/releases), download all of its files into one folder, and
+open `join-iso.cmd` on Windows. It makes `ZorvakOS.iso`. To make a new installer, run the "Build
+installer" workflow under Actions.
+
 **From Bazzite.** Install the KDE edition of Bazzite, then run this and restart:
 
 ```bash
 sudo bootc switch ghcr.io/h3xada/zorvakos:latest
 ```
 
-**From an installer.** Run the "Build disk images" workflow under Actions and download the ISO it makes.
-
-If the image is private, sign the machine in to `ghcr.io` first.
+While the image is private, a machine needs access to `ghcr.io` for this and for system updates.
 
 ## Connect an agent
 
