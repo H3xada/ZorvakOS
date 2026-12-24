@@ -115,12 +115,62 @@ runuser -u tester -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key A
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
-check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
+# The agent home opens by itself at the first sign-in, and only then.
 as_tester() {
     local run
     run=/run/user/$(id -u tester)
     runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
 }
+home_opens() { aictl wait-for control "$1" --app-name zorvak-agent-home --timeout 40 | has true; }
+check "the agent home opens at the first sign-in" home_opens "Install and sign in"
+aictl screen shot --output "$out/agent-home.jpg" > /dev/null 2>&1
+home_closes() { aictl screen press "Not now" --app-name zorvak-agent-home; sleep 2; ! pgrep -u tester -f '^/usr/bin/zorvak-agent-home'; }
+check "the agent home closes" home_closes
+check "the agent home does not open by itself again" as_tester timeout 10 zorvak-agent-home --first-time
+# A stand-in for Claude Code that says it is signed in, because the test has no account.
+stand_in=/var/home/tester/.local/bin/claude
+as_tester mkdir -p "${stand_in%/*}"
+cat > "$stand_in" << 'END'
+#!/bin/bash
+[[ $1 == auth ]] && { echo '{"loggedIn": true, "email": "someone@example.com"}'; exit; }
+printf '%s\n' "$AGENTD_AGENT" "${@: -1}" > ~/agent-task
+sleep 600
+END
+chmod 0755 "$stand_in"
+home_starts() {
+    aictl app open zorvak-agent-home && home_opens "Use Claude" && aictl screen press "Use Claude" --app-name zorvak-agent-home &&
+        aictl screen fill "What do you want done?" "Make a folder" --app-name zorvak-agent-home &&
+        aictl screen press Start --app-name zorvak-agent-home
+    aictl wait-for file /var/home/tester/agent-task --timeout 30 | has true || return
+    [[ $(< /var/home/tester/agent-task) == $'claude\nMake a folder' ]]
+}
+check "the agent home hands a task to the agent" home_starts
+sleep 2
+aictl screen shot --output "$out/agent-started.jpg" > /dev/null 2>&1
+home_stops() { aictl stop && sleep 1 && ! pgrep -u tester -f "$stand_in" && aictl resume; }
+check "stop ends an agent that the agent home started" home_stops
+rm "$stand_in"
+pkill -u tester -x kitty
+# A recording takes the place of a voice, and goes in through a microphone that is none.
+speech() {
+    local folder=/var/home/tester/speech heard
+    as_tester mkdir -p "$folder" && as_tester mkfifo "$folder/done" &&
+        curl -fsSL --retry 3 -o "$folder/voice.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav &&
+        as_tester pactl load-module module-null-sink sink_name=voice && as_tester pactl set-default-source voice.monitor || return
+    as_tester env HOME=/var/home/tester sh -c \
+        "exec /usr/libexec/agentd/bin/python3 -m agentd.agent_home listen < $folder/done > $folder/heard 2>&1" &
+    exec 9> "$folder/done"
+    timeout 300 bash -c "until grep -q listening $folder/heard; do sleep 0.5; done" &&
+        as_tester paplay --device=voice "$folder/voice.wav"
+    echo >&9
+    exec 9>&-
+    wait $!
+    heard=$(tail -n 1 "$folder/heard")
+    echo "$heard" | tee "$out/speech.txt"
+    grep -qi "what you can do for your country" <<< "$heard"
+}
+check "what is said is written down" speech
+check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
 ours() {
     as_tester gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
         --method org.kde.PlasmaShell.evaluateScript 'print(panels()[0].widgets().map(w => w.type).join(" "))' > "$out/panel.txt" 2>&1

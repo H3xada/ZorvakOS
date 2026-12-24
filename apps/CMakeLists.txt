@@ -5,18 +5,20 @@ set(CMAKE_CXX_STANDARD 20)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Network)
 qt_standard_project_setup(REQUIRES 6.8)
 
-# One program for both apps; the name it is started by says which.
+# One program for all of them; the name it is started by says which.
 qt_add_executable(zorvak-settings main.cpp)
 qt_add_qml_module(zorvak-settings
     URI Zorvak
     QML_FILES
-        qml/Agents.qml qml/AppRow.qml qml/Choose.qml qml/CutBox.qml qml/Entry.qml qml/Level.qml qml/Line.qml
-        qml/Note.qml qml/Press.qml qml/Settings.qml qml/SettingRow.qml qml/SideItem.qml qml/Store.qml
+        qml/AgentCard.qml qml/AgentHome.qml qml/Agents.qml qml/AppRow.qml qml/Choose.qml qml/CutBox.qml qml/Entry.qml qml/Level.qml qml/Line.qml
+        qml/ModelRow.qml qml/Note.qml qml/OwnServer.qml qml/Press.qml qml/Settings.qml qml/SettingRow.qml qml/SideItem.qml qml/Store.qml
         qml/Toggle.qml qml/Wifi.qml
-    SOURCES agentd.h
+    SOURCES agentd.h helper.h
 )
 target_compile_options(zorvak-settings PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(zorvak-settings PRIVATE Qt6::Quick Qt6::Network)
 
 install(TARGETS zorvak-settings DESTINATION bin)
-install(CODE "file(CREATE_LINK zorvak-settings \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/zorvak-store\" SYMBOLIC)")
+foreach(name zorvak-store zorvak-agent-home)
+    install(CODE "file(CREATE_LINK zorvak-settings \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/${name}\" SYMBOLIC)")
+endforeach()

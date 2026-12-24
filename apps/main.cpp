@@ -1,5 +1,5 @@
-// The ZorvakOS Settings and Store apps: a window for people on the same actions
-// that agents use. Started by the name zorvak-store it is the store.
+// The ZorvakOS Settings, Store and agent home: windows for people on the same
+// actions that agents use. The name it is started by says which one it is.
 
 #include <QDir>
 #include <QFileInfo>
@@ -9,6 +9,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QStandardPaths>
 
 namespace
 {
@@ -25,29 +26,62 @@ bool handOver(const QString &socket, const QString &page)
     line.disconnectFromServer();
     return true;
 }
+
+struct App {
+    QString name;
+    const char *title;
+    const char *page;
+};
+
+App startedAs(const QString &name)
+{
+    if (name == QLatin1String("zorvak-store"))
+        return {name, "Store", "Store"};
+    if (name == QLatin1String("zorvak-agent-home"))
+        return {name, "Agent home", "AgentHome"};
+    return {QStringLiteral("zorvak-settings"), "Settings", "Settings"};
+}
+
+// The agent home opens by itself once, at the first sign-in of an account.
+bool wasOpenBefore(const QString &name)
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/zorvakos");
+    QFile mark(folder + '/' + name + QStringLiteral("-opened"));
+    if (mark.exists())
+        return true;
+    QDir().mkpath(folder);
+    if (!mark.open(QIODevice::WriteOnly))
+        qWarning() << "Could not remember that" << name << "was open:" << mark.errorString();
+    return false;
+}
 }
 
 int main(int argc, char *argv[])
 {
-    const bool isStore = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName() == QLatin1String("zorvak-store");
-    const QString name = isStore ? QStringLiteral("zorvak-store") : QStringLiteral("zorvak-settings");
+    const App started = startedAs(QFileInfo(QString::fromLocal8Bit(argv[0])).fileName());
+    const QString &name = started.name;
     if (argc > 1 && qstrcmp(argv[1], "--check") == 0)
         return 0; // everything it is linked to was found
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(name);
     app.setDesktopFileName(name);
-    app.setApplicationDisplayName(isStore ? QStringLiteral("Store") : QStringLiteral("Settings"));
+    app.setApplicationDisplayName(QString::fromLatin1(started.title));
     app.setWindowIcon(QIcon::fromTheme(name));
 
-    const QString page = app.arguments().value(1);
+    QString page = app.arguments().value(1);
+    const bool byItself = page == QLatin1String("--first-time");
+    if (name == QLatin1String("zorvak-agent-home") && wasOpenBefore(name) && byItself)
+        return 0;
+    if (byItself)
+        page.clear();
     const QString socket = qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath()) + '/' + name + QStringLiteral(".sock");
     if (handOver(socket, page))
         return 0;
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("page"), page}});
-    engine.loadFromModule("Zorvak", isStore ? "Store" : "Settings");
+    engine.loadFromModule("Zorvak", started.page);
     if (engine.rootObjects().isEmpty())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());

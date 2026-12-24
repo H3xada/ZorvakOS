@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Agent home
+Comment=Opens once, the first time an account signs in
+Exec=/usr/bin/zorvak-agent-home --first-time
+Icon=zorvak-agent-home
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
