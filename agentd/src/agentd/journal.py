@@ -14,6 +14,10 @@ def _shorten(value):
     if isinstance(value, str) and len(value) > MAX_VALUE:
         return f"{value[:MAX_VALUE]}... ({len(value)} characters)"
     if isinstance(value, dict):
+        if str(value.get("action", "")).startswith("memory_") and isinstance(value.get("args"), dict):
+            # What the person deletes from the memory must not live on in the log.
+            hidden = {k: "***" if isinstance(v, str) and v else v for k, v in value["args"].items()}
+            value = {**value, "args": hidden}
         return {k: "***" if k in SECRET_KEYS and v else _shorten(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_shorten(v) for v in value[:50]]

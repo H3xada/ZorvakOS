@@ -18,6 +18,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
+| What agents remember | `memory`: read, save, correct and forget [notes that all agents share](#shared-memory) |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
@@ -45,6 +46,30 @@ tools by itself and runs under the stop button. Any other agent can use the MCP 
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.
+
+## Shared memory
+
+Agents on this computer share one set of notes: what you prefer, and facts about your projects. Tell one
+agent, and the others know it too. `overview` gives an agent the notes about you, and `memory_find` those of
+a project.
+
+```bash
+aictl memory save "Prefers short answers"
+aictl memory save "Build with ninja" --about Rocket
+aictl memory find
+aictl memory forget 2
+```
+
+- **You decide what stays.** Settings has a Memory page that shows every note and which agent saved it. There
+  you can add, change and delete notes, or turn the memory off for agents.
+- **The notes are stored only on your computer**, in a file that only root can read. Each account has its own.
+- **An agent that uses a cloud service sends the notes it reads to that service.** Claude Code, Codex and
+  Gemini CLI do. Agents read the notes about you when they start.
+- **No passwords.** Agents are told not to save them, and a note that looks like a password, key or card number
+  is refused. The check knows common forms, mostly in English, and cannot notice every secret.
+- **What you change or delete is gone for good.** It is not in the log or in the undo list. What an agent
+  changes or deletes can be undone, so the old text stays on this computer for as long as that is possible. A
+  note that an agent saved from a terminal command can still be in the log of that command.
 
 ## Seeing without screenshots
 

@@ -128,9 +128,11 @@ class WorkActions(Base):
         return found[-count:] if count > 0 else []
 
     def overview(self) -> dict:
-        """See the whole computer in one call: system, person, disks, memory, network, problems, windows."""
+        """See the whole computer in one call: system, what to remember about the person, disks, memory, network, problems, windows."""
         memory = dict(re.findall(r"(\w+):\s+(\d+) kB", Path("/proc/meminfo").read_text()))
+        person, by_agent = self._memory_person(), self._memory_by_agent()
         questions = {
+            "shared_memory": lambda: self._memory_overview(person, by_agent),
             "system": lambda: dict(
                 re.findall(r'^(PRETTY_NAME|VERSION_ID|BUILD_ID)="?([^"\n]*)', Path("/etc/os-release").read_text(), re.M)
             ),

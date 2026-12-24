@@ -7,4 +7,4 @@ Exec=/usr/bin/zorvak-settings
 Icon=zorvak-settings
 StartupWMClass=zorvak-settings
 Categories=Settings;
-Keywords=wifi;sound;screen;display;bluetooth;keyboard;mouse;power;language;agents;
+Keywords=wifi;sound;screen;display;bluetooth;keyboard;mouse;power;language;agents;memory;

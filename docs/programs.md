@@ -52,7 +52,8 @@ Two apps for people, on top of the same actions agents use. So both can always d
 agent changes shows in the open window right away.
 
 - **Settings** has the look, screen, sound, network, power, keyboard, language, default apps and backgrounds,
-  and a page with what agents did, to undo it or stop them. Agents use `setting_find` and `setting_change`
+  a page with what agents did, to undo it or stop them, and one with what they
+  [remember](agents.md#shared-memory). Agents use `setting_find` and `setting_change`
   with the same names, also for the settings KDE describes in its own files. KDE's own settings pages stay
   one press away.
 - **Store** has Linux programs from [Flathub](https://flathub.org) and Windows programs from
