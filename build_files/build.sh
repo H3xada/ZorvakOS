@@ -56,6 +56,29 @@ cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
 
+# The ZorvakOS desktop: its look, bar, launcher, agent panel and lock screen are in
+# system_files, its window frames are compiled in the Containerfile.
+packages jetbrains-mono-fonts rsms-inter-fonts
+cp -av /ctx/desktop/. /
+chmod 0755 /usr/libexec/zorvak-background
+unresolved=$(find /ctx/desktop -name '*.so' -exec ldd -r {} + 2>&1 | grep -E 'not found|undefined symbol' || true)
+[[ -z $unresolved ]] || { echo "The desktop's compiled parts do not fit this system: $unresolved"; exit 1; }
+set_() { # FILE GROUP[,SUBGROUP...] KEY VALUE
+    local group groups=()
+    local IFS=,
+    for group in $2; do groups+=(--group "$group"); done
+    HOME=/tmp kwriteconfig6 --file "/etc/xdg/$1" "${groups[@]}" --key "$3" -- "$4"
+}
+SHADOW_COLORS=/usr/share/color-schemes/Shadow.colors
+{ set +x; } 2> /dev/null # hundreds of colours
+# shellcheck source=build_files/desktop-defaults.sh
+. /ctx/desktop-defaults.sh
+set -x
+# The sign-in screen has no themes. It follows the colours and fonts above, and
+# takes its picture from its own file.
+HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
+    --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
+
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
 # Python is a real copy so that KWin can tell it from every other Python program.

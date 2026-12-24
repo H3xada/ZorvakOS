@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Id": "Shadow",
+        "License": "Apache-2.0",
+        "Name": "Shadow"
+    }
+}

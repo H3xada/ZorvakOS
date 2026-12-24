@@ -49,7 +49,8 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          shellcheck build_files/*.sh system_files/usr/libexec/* system_files/usr/bin/* tests/boot/*.sh
+          shellcheck build_files/*.sh tests/boot/*.sh \
+            $(grep -lE "^#!/bin/(ba)?sh" system_files/usr/libexec/* system_files/usr/bin/*)
           shellcheck --shell=bash system_files/etc/profile.d/*.sh
 
       # As root, on real Btrfs and in a real cgroup, so undo and stop are tested for real.

@@ -103,6 +103,11 @@ echo "one command with a restore point: $(($(milliseconds) - start)) ms" >> "$ou
 # The desktop.
 useradd --create-home --groups wheel tester
 echo 'tester:zt-only-for-this-vm' | chpasswd
+# run.sh takes a picture from outside when it sees this line.
+picture() { printf '\nPICTURE %s\n' "$1" > /dev/ttyS0; sleep 4; }
+systemctl restart display-manager.service
+sleep 25
+picture sign-in
 mkdir -p /etc/sddm.conf.d /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=tester\nSession=plasma\n' |
     tee /etc/sddm.conf.d/zz-test.conf /etc/plasmalogin.conf.d/zz-test.conf >> /etc/plasmalogin.conf
@@ -111,6 +116,30 @@ systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
 check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
+as_tester() {
+    local run
+    run=/run/user/$(id -u tester)
+    runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
+}
+ours() {
+    as_tester gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
+        --method org.kde.PlasmaShell.evaluateScript 'print(panels()[0].widgets().map(w => w.type).join(" "))' > "$out/panel.txt" 2>&1
+    has org.zorvakos.launcher < "$out/panel.txt" && has org.zorvakos.agents < "$out/panel.txt"
+}
+check "the bar, launcher and agent panel are ours" ours
+frames() { grep -q org.zorvakos.shadow "/proc/$(pgrep -x -u tester kwin_wayland)/maps"; }
+check "the window frames are ours" frames
+colours() { [[ $(as_tester kreadconfig6 --file kdeglobals --group Colors:Window --key DecorationFocus) == 229,19,43 ]]; }
+check "the colours are ours after signing in" colours
+red() {
+    /usr/libexec/agentd-screen/bin/python3 -c 'import sys; from PIL import Image
+picture = Image.open(sys.argv[1]).convert("RGB")
+red, green, blue = picture.getpixel((12, picture.height - 12))
+sys.exit(0 if red > 180 and green < 80 and blue < 90 else f"The launcher is {red}, {green}, {blue}")' "$out/desktop.jpg"
+}
+check "agents see the red launcher in its real colour" red
+broken() { ! journalctl -b --no-pager | grep -E '(org\.zorvakos|org/zorvakos)[^ ]*\.qml:[0-9]+'; }
+check "the desktop's own parts report no errors" broken
 edit() {
     aictl app open kwrite && aictl wait-for control "New File" --app-name kwrite --timeout 40 | has true &&
         aictl screen press "New File" --app-name kwrite
@@ -120,6 +149,20 @@ aictl screen tree --app-name kwrite > "$out/kwrite-tree.txt" 2>&1
 check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
 aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
+picture working
+background() {
+    local own=/var/home/tester/own.jpg first
+    install -o tester -m 0600 "$out/desktop.jpg" "$own" && first=$(aictl background show) &&
+        aictl background set --desktop "$own" --lock "$own" | has "\"lock\": \"$own\"" && picture background &&
+        aictl undo && [[ $(aictl background show) == "$first" ]]
+}
+check "the background changes and undoes" background
+lock() {
+    loginctl lock-sessions && timeout 20 bash -c 'until pgrep -u tester kscreenlocker_g; do sleep 1; done' && sleep 4 &&
+        picture lock && loginctl unlock-sessions && sleep 2 && ! pgrep -u tester kscreenlocker_g
+}
+check "the screen locks and unlocks" lock
+check "the lock screen is ours" bash -c "! journalctl -b --no-pager | grep -iE 'lockscreen.*(error|fallback|outdated)'"
 
 # The ZorvakOS browser.
 cat > /var/home/tester/shop.html << 'EOF'
@@ -212,11 +255,6 @@ press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Cou
 check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
-as_tester() {
-    local run
-    run=/run/user/$(id -u tester)
-    runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
-}
 windows_app() {
     aictl app install windows:7zip.7zip && aictl app open windows:7zip.7zip && aictl wait-for event 7-Zip --timeout 60 | has true
 }

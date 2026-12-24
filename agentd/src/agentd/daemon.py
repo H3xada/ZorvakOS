@@ -1,5 +1,6 @@
 """The agentd service: takes actions over a Unix socket, logs them, carries them out."""
 
+import contextlib
 import grp
 import inspect
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, Actions, all_actions
 from .config import Config
+from .feed import Feed
 from .journal import Journal
 from .processes import Processes, Stopped
 from .watch import Watch
@@ -35,6 +37,7 @@ class Service:
         self.actions._news = self.watch.news
         self.actions._watch = self.watch
         self.actions._run_step = self._run
+        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records)
         self._known = all_actions()
         # The Settings and Store apps watch this file, to show what an agent changed right away.
         self._changed = config.socket.parent / "changed"
@@ -53,6 +56,7 @@ class Service:
     def _run(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
         self.journal.write(action_id, "start", action=action, args=args, **caller)
+        self.feed.started(action_id, action, args, caller["agent"])
         try:
             self._check(action, args, caller["via"], caller["pid"])
             self.actions._current.id, self.actions._current.caller = action_id, caller
@@ -60,11 +64,13 @@ class Service:
         except Exception as error:
             message = str(error) or type(error).__name__
             self.journal.write(action_id, "failed", error=message)
+            self.feed.ended(action_id, message)
             log.info("%s %s failed: %s", action_id, action, message)
             return {"ok": False, "id": action_id, "error": message}
         self.journal.write(action_id, "done")
         if action not in APP_LOOKS and action.startswith(CHANGES):
             self._changed.write_text(str(action_id))
+        self.feed.ended(action_id)
         log.info("%s %s done", action_id, action)
         return {"ok": True, "id": action_id, "result": result}
 
@@ -129,6 +135,8 @@ class _Handler(socketserver.StreamRequestHandler):
         pid, uid, _ = struct.unpack("3i", credentials)
         try:
             request = json.loads(self.rfile.readline(MAX_REQUEST))
+            if request["action"] == "follow":
+                return self._follow()
             reply = self.server.service.handle(request, pid, uid)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             reply = {"ok": False, "error": f"Bad request: {error}"}
@@ -136,6 +144,14 @@ class _Handler(socketserver.StreamRequestHandler):
             self.wfile.write(json.dumps(reply, default=str).encode() + b"\n")
         except BrokenPipeError:
             pass  # the caller left; the log still has the outcome
+
+    def _follow(self) -> None:
+        """For the desktop: what agents do, for as long as the caller stays connected."""
+        self.request.settimeout(10)
+        with contextlib.suppress(OSError):
+            for state in self.server.service.feed.follow():
+                # An empty line only finds out whether the caller is still there.
+                self.wfile.write((json.dumps(state, ensure_ascii=False) if state else "").encode() + b"\n")
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

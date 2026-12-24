@@ -14,7 +14,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | System | `package`, `service`, `user`, `disk`, `system`: Fedora packages without a restart, services and schedules, accounts, disks, logs, updates |
 | Network | `network`: Wi-Fi, addresses, firewall |
 | Files and commands | `file`, `run`, `shell`, `editor`, `job`, `process` |
-| Desktop | `screen`: read the screen, press and fill by name, pictures, mouse and keyboard |
+| Desktop | `screen`, `background`: read the screen, press and fill by name, pictures, mouse and keyboard, backgrounds |
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |

@@ -1,0 +1,3 @@
+module org.zorvakos.ui
+CutBox 1.0 CutBox.qml
+CutButton 1.0 CutButton.qml

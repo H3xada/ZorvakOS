@@ -8,11 +8,12 @@ import time
 import dbus
 from PIL import Image
 
+RED_FIRST = {16, 17, 18}  # Qt's numbers for RGBX and RGBA; KWin uses them on some graphics chips
 OPTIONS = {"include-decoration": False, "include-shadow": False}
 
 
 def capture(bus, method: str, *what, **options) -> tuple[dict, bytes]:
-    """The size of a picture and its raw BGRA pixels. A window is drawn whole, also when others cover it."""
+    """The size and pixel format of a picture and its raw pixels. A window is drawn whole, also when others cover it."""
     shooter = dbus.Interface(bus.get_object("org.kde.KWin", "/org/kde/KWin/ScreenShot2"), "org.kde.KWin.ScreenShot2")
     read, write = os.pipe()
     try:
@@ -24,11 +25,12 @@ def capture(bus, method: str, *what, **options) -> tuple[dict, bytes]:
         os.close(write)
     with open(read, "rb") as source:
         raw = source.read()
-    return {name: int(result[name]) for name in ("width", "height", "stride")}, raw
+    return {name: int(result[name]) for name in ("width", "height", "stride", "format")}, raw
 
 
 def _jpeg(size: dict, raw: bytes, max_edge: int) -> tuple[str, int]:
-    picture = Image.frombuffer("RGB", (size["width"], size["height"]), raw, "raw", "BGRX", size["stride"], 1)
+    order = "RGBX" if size["format"] in RED_FIRST else "BGRX"
+    picture = Image.frombuffer("RGB", (size["width"], size["height"]), raw, "raw", order, size["stride"], 1)
     picture.thumbnail((max_edge, max_edge))
     out = io.BytesIO()
     picture.save(out, "JPEG", quality=85)

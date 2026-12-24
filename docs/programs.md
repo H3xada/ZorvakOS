@@ -2,6 +2,21 @@
 
 Programs that people and agents use at the same time.
 
+## Desktop
+
+The desktop is our own, in black and red. The window manager and the engine under it are KDE's, so KDE
+programs and settings keep working; the bar, launcher, agent panel, lock screen, window frames, icons and
+colours are ours (`system_files/usr/share`, `desktop`).
+
+- **Red means an agent.** The window an agent is using gets a red frame with the agent's name, and so does
+  its place on the bar.
+- **See, stop, undo.** The agent panel lists each step in plain words as it happens, with a button that stops
+  all agents and one that takes back the latest change. Any program can ask agentd for the same list with
+  the `follow` request.
+- **Any background.** `zorvak-background set PICTURE` changes the desktop, the lock screen or both, and
+  agents can do it with `background_set`.
+- **Made for weak computers.** Nothing is see-through or blurred.
+
 ## Browser
 
 A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,

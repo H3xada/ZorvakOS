@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Description": "Flat black with cut corners",
+        "Id": "shadow",
+        "License": "Apache-2.0",
+        "Name": "Shadow"
+    },
+    "X-Plasma-API": "5.0"
+}

@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Category": "Windows and Tasks",
+        "Description": "Finds and opens everything on this computer",
+        "EnabledByDefault": true,
+        "Icon": "zorvakos",
+        "Id": "org.zorvakos.launcher",
+        "License": "Apache-2.0",
+        "Name": "ZorvakOS launcher"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}
