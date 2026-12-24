@@ -139,6 +139,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with Server(Config()) as server:
         server.service.watch.start()
+        server.service.actions._follow_browser()
         log.info("agentd is ready")
         server.serve_forever()
 

@@ -13,6 +13,12 @@ dnf5 install -y at-spi2-core btrfs-progs libei python3-dbus python3-gobject rsyn
 # What agents reach for most, so they do not lose steps installing it.
 dnf5 install -y dosfstools exfatprogs fd-find gh git jq lsof nodejs-npm ntfsprogs pciutils ripgrep strace usbutils uv
 
+# The ZorvakOS browser is Chromium, started by browser_host.py. Its own entry in
+# the menu would open it without that, so only ours is shown.
+dnf5 install -y chromium
+command -v chromium-browser
+sed -i '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/chromium-browser.desktop
+
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
 # Python is a real copy so that KWin can tell it from every other Python program.
@@ -34,6 +40,7 @@ python3.14 -m venv /usr/libexec/agentd-read
 /usr/libexec/agentd-read/bin/python3 -c "from agentd.pixels import Reader; Reader()"
 install -D -m 0644 /ctx/look.exe /usr/share/zorvakos/look.exe
 
+chmod 0755 /usr/bin/zorvak-browser
 chmod 0644 /etc/profile.d/zorvak-agents.sh /etc/codex/config.toml /etc/gemini-cli/settings.json
 ln -s /usr/libexec/agentd/bin/aictl /usr/libexec/agentd/bin/agentd-mcp /usr/bin/
 

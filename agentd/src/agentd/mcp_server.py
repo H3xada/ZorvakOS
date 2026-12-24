@@ -31,6 +31,8 @@ Work in few steps:
   with what changed.
 - Every answer also says what happened since your last step: windows, messages, crashes,
   notifications, finished jobs. So never look at the screen just to check for problems.
+- For websites use browser_open, browser_read, browser_press and browser_fill. They work inside the
+  page, so they are faster and more exact than the screen, and browser_script takes data out of it.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
@@ -43,7 +45,8 @@ Most changes can be undone with undo. What leaves the computer, such as a sent m
 CORE = [
     "overview", "batch", "find_actions", "wait_for", "shell_run", "shell_session", "file_read", "file_write",
     "file_edit", "file_search", "app_open", "exe_run", "screen_tree", "screen_press", "screen_fill",
-    "screen_key", "screen_shot", "screen_watch", "undo",
+    "screen_key", "screen_shot", "screen_watch", "browser_open",
+    "browser_read", "browser_press", "browser_fill", "browser_script", "undo",
 ]  # fmt: skip
 
 READ_ONLY = {
@@ -51,7 +54,8 @@ READ_ONLY = {
     "screen_windows", "screen_find", "screen_tree", "setting_get", "service_list", "network_status",
     "status", "log", "restore_points", "boot_status", "kernel_setting_get", "device_list", "package_search",
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
-    "screen_watch", "events",
+    "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
+    "browser_picture",
 }  # fmt: skip
 
 

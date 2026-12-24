@@ -30,7 +30,6 @@ class WorkActions(Base):
         self._sessions: dict[str, ShellSession] = {}
         self._session_lock = threading.Lock()
         self._run_step = None  # set by the service: carries out one logged action
-        self._news = None  # set by the service: what happens on this computer
 
     def batch(self, steps: list[dict], parallel: bool = False, stop_on_error: bool = True) -> list[dict]:
         """Do many actions in one call. This is the fastest way to work.

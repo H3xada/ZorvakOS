@@ -3,6 +3,7 @@
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from .config import Config
@@ -40,6 +41,7 @@ class Base:
         self._processes = processes
         self._undo = UndoStore(config)
         self._current = threading.local()
+        self._news = None  # set by the service: what happens on this computer
 
     @property
     def _id(self) -> int:
@@ -76,6 +78,21 @@ class Base:
         if str(target) in TOO_BROAD:
             raise ActionError(f"{target} is too broad for a file action; use shell_run")
         return target
+
+    def _open_in_desktop(self, command: list[str], env: dict | None = None) -> dict:
+        desktop = find_desktop()
+        logs = self._config.state / "apps"
+        logs.mkdir(exist_ok=True, mode=0o700)
+        log = logs / f"{self._id}.log"
+        with open(log, "wb") as output:
+            child = self._processes.start(
+                command, user=desktop.user, env={**desktop.env, **(env or {})},
+                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+            )  # fmt: skip
+        time.sleep(1)
+        if child.poll() not in (None, 0):
+            raise ActionError(f"It closed with an error: {log.read_text(errors='replace')[-2000:]}")
+        return {"pid": child.pid, "output_file": str(log)}
 
     @staticmethod
     def _make_parents(path: Path) -> None:

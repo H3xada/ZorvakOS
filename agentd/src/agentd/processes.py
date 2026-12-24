@@ -11,7 +11,6 @@ import pwd
 import signal
 import subprocess
 import threading
-from pathlib import Path
 
 from .config import Config
 

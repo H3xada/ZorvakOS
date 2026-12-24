@@ -45,6 +45,17 @@ Text cannot describe 3D scenes, photos or icons without a name; that is what the
 read from pixels can have mistakes, and only Latin and Chinese writing is read. Members of the `wheel`
 group can read `screen.txt`, which holds whatever is on the screen; password fields are left out.
 
+## The ZorvakOS browser
+
+A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,
+and agents control it from the inside: `browser_read` gives a page as short text with a number on
+everything that can be used, also inside frames; `browser_press` and `browser_fill` use a name or that number and answer with what changed on the page.
+Agents also hear about script errors, failed loads, downloads and questions a page asks, can read what
+the page asked the network for, run scripts in it, and send any command of the
+[Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/).
+
+The control channel is a socket that only your own account and root can open. Websites and the network cannot reach it.
+
 ## What makes agents fast here
 
 An agent spends most of its time waiting for its AI model, once per step

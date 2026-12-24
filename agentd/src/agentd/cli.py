@@ -40,6 +40,10 @@ def _add_arguments(parser: argparse.ArgumentParser, function) -> None:
             parser.add_argument(flag, choices=typing.get_args(kind), default=parameter.default)
         elif kind == list[dict]:
             parser.add_argument(flag, type=_json, help="JSON, or - to read it from stdin")
+        elif kind == dict[str, str]:
+            parser.add_argument(flag, type=_json, help='JSON, such as {"Name": "text"}')
+        elif kind == list[str]:
+            parser.add_argument(flag, nargs="+")
         elif list[str] in typing.get_args(kind):
             # Everything after the action's own values belongs to the program it opens.
             parser.add_argument(name, nargs=argparse.REMAINDER)
@@ -68,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_arguments(command, function)
         if name == "shell_run":
             command.set_defaults(max_output=0)  # a person or a script wants all of it
-        if name in ("screen_shot", "screen_watch"):
+        if name in ("screen_shot", "screen_watch", "browser_picture"):
             command.add_argument("--output", default="screenshot.jpg", help="where to save the picture")
     agent = areas.add_parser("agent", help="Start an AI agent under the stop button")
     agent.add_argument("command", nargs=argparse.REMAINDER)

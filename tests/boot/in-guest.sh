@@ -118,6 +118,21 @@ check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
 aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
 
+# The ZorvakOS browser.
+cat > /var/home/tester/shop.html << 'EOF'
+<title>Shop</title><label>Email <input></label><p id=r>Waiting</p>
+<button onclick="r.textContent = 'Paid by ' + document.querySelector('input').value">Pay</button>
+EOF
+chown tester: /var/home/tester/shop.html
+browser() {
+    aictl browser open file:///var/home/tester/shop.html > "$out/browser.txt" && has 'button "Pay"' < "$out/browser.txt" &&
+        aictl browser fill '{"Email": "a@b.c"}' && aictl browser press Pay | has "Paid by a@b.c"
+}
+check "the browser opens a page, fills it in and presses a button" browser
+sleep 2
+aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
+check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe

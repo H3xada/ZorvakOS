@@ -3,7 +3,7 @@
 Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, programs, the screen, settings and
-the owner's controls; machine.py holds the layers under the desktop, and work.py
+the owner's controls; web.py the browser, machine.py the layers under the desktop, and work.py
 what makes agents need fewer steps.
 """
 
@@ -12,7 +12,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +19,7 @@ from .base import ActionError, system
 from .desktop import find_desktop
 from .machine import MachineActions
 from .screen import Screen
+from .web import WebActions
 from .work import WorkActions
 
 PREFIXES = ".local/share/agentd/prefixes"
@@ -30,25 +30,10 @@ OWNER_ACTIONS = {"undo", "restore", "resume"}
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
-class Actions(MachineActions, WorkActions):
+class Actions(MachineActions, WorkActions, WebActions):
     def __init__(self, *args):
         super().__init__(*args)
         self._screen = Screen(self._processes)
-
-    def _open_in_desktop(self, command: list[str], env: dict | None = None) -> dict:
-        desktop = find_desktop()
-        logs = self._config.state / "apps"
-        logs.mkdir(exist_ok=True, mode=0o700)
-        log = logs / f"{self._id}.log"
-        with open(log, "wb") as output:
-            child = self._processes.start(
-                command, user=desktop.user, env={**desktop.env, **(env or {})},
-                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-            )  # fmt: skip
-        time.sleep(1)
-        if child.poll() not in (None, 0):
-            raise ActionError(f"It closed with an error: {log.read_text(errors='replace')[-2000:]}")
-        return {"pid": child.pid, "output_file": str(log)}
 
     # Shell
 
@@ -463,7 +448,7 @@ def all_actions() -> dict[str, object]:
     """Every action by name, grouped the way they are written."""
     return {
         name: function
-        for group in (Actions, MachineActions, WorkActions)
+        for group in (Actions, WebActions, MachineActions, WorkActions)
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }
