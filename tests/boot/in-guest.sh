@@ -163,7 +163,18 @@ check "several pictures of one window" watch
 check "a picture of one spot" aictl screen shot --area 0,0,400,300 --output "$out/spot.jpg"
 aictl events --count 200 > "$out/events.json"
 cp /run/agentd/screen.txt "$out/screen-live.txt"
-systemd-cgtop --batch --iterations=2 --depth=4 2> /dev/null | grep agentd > "$out/load.txt"
+# What agentd costs, right after agents worked and once they have been quiet for a while.
+load() {
+    local group used
+    group=/sys/fs/cgroup$(systemctl show -P ControlGroup agentd.service)
+    used=$(awk '/^usage_usec/ {print $2}' "$group/cpu.stat")
+    sleep 20
+    used=$(($(awk '/^usage_usec/ {print $2}' "$group/cpu.stat") - used))
+    echo "$1: $((used / 200000))% of one processor core, $(($(< "$group/memory.current") / 1048576)) MB with files, $(awk '/^anon / {print int($2 / 1048576)}' "$group/memory.stat") MB without"
+}
+load "after work" > "$out/load.txt"
+sleep 130
+load "quiet" >> "$out/load.txt"
 cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
 aictl log --count 200 > "$out/actions.txt" 2>&1
 journalctl -b --no-pager > "$out/journal.txt"

@@ -250,6 +250,13 @@ class Pixels:
             keys = {f"{w}#{n}" for w, places in self.wanted.items() for n in range(len(places))}
             self.lines = {key: lines for key, lines in self.lines.items() if key in keys}
 
+    def rest(self) -> None:
+        """Give back the memory the reader takes; the next picture starts it again."""
+        if self._reader is not None and not self._asked and not self.broken:
+            self._reader.kill()
+            self._reader.wait()
+            self._reader = None
+
     def close(self) -> None:
         if self._reader is not None:
             self._reader.kill()
@@ -320,6 +327,8 @@ class Watcher(dbus.service.Object):
             self._pixels.step(self.windows)
             if (self._pixels.checked, sum(map(len, self._pixels.lines.values()))) != before:
                 self.touch()
+        else:
+            self._pixels.rest()
         # Reading takes at most a third of the time, so that a busy screen does not slow the computer.
         rested = now - self._read_at > max(2 * self._took, 0 if working else 2)
         due = self._dirty and (now - self._quiet_since > SETTLE or now - self._changed_at > LATEST)

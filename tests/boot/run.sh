@@ -34,5 +34,5 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
 
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-cat "$output/results.txt" "$output/speed.txt" "$output/first-status.txt"
+cat "$output/results.txt" "$output/speed.txt" "$output/load.txt" "$output/first-status.txt"
 grep -qx finished "$output/results.txt" && ! grep -q '^FAIL' "$output/results.txt"
