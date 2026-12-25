@@ -12,9 +12,22 @@ processor, and says nothing about the rest of ZorvakOS.
 
 ## The emergency stop
 
-`stop/` blocks agents and ends everything that they started, without asking `agentd`, so it is meant to work
-while that service hangs. **It is a draft: it hasn't been compiled, proved or tested yet.** `stop/specs/Lib.antt`
-says what it should promise: whatever fails, it still tries every step, and status 0 means that every step worked.
+`stop/` blocks agents and ends everything that they started, without asking `agentd`, so it doesn't need that
+service to answer. It has to run as root.
+
+**Proved** (`stop/specs/Lib.antt` has the exact claim), about the system calls that it makes:
+
+- It first tries to block agents, then to end what they run, and after a quarter of a second to end it again.
+  If one step fails, it still tries the others.
+- Status 0 means that Linux accepted every step.
+- It makes no other kind of call, even if it is cut short, and it never panics.
+
+**Not proved:** that Linux does what it was asked, that it ends in a given time, or that nothing escapes. A process with
+root rights can leave the agents' control group, and then no stop that uses the group reaches it. Any program may
+also run out of memory before its first step.
+
+`stop/test.sh` runs it on real control groups, and `stop/variants.sh` checks that Rattle refuses six broken versions.
+The "Prove Rattle parts" workflow does all of this.
 
 ## Extensions to Rattle
 
