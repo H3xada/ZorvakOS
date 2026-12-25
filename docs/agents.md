@@ -19,6 +19,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
 | What agents remember | `memory`: read, save, correct and forget [notes that all agents share](#shared-memory) |
+| The person | `person_ask`: a yes or no question, on the desktop and on a paired phone |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 

@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from agentd import web
+from agentd import approvals, web
 from agentd.client import AgentdError
 
 CHROMIUM = os.environ.get("AGENTD_TEST_CHROMIUM") or shutil.which("chromium") or shutil.which("google-chrome")
@@ -110,3 +110,28 @@ def test_browser(browser, call, site, tmp_path):
     assert call("browser_picture", tab="Shop")["pictures"][0]["image_jpeg_base64"].startswith("/9j/")
     with pytest.raises(AgentdError, match="did not open"):
         call("browser_open", url="http://127.0.0.1:9/")
+
+
+CHECKOUT = """<title>Checkout</title><form onsubmit="document.title = 'Paid'; return false"><label>Card <input autocomplete=cc-number></label>
+<label>Login <input type=password></label><button>Continue</button></form><a href="#x">Terms</a>"""
+
+
+def test_a_checkout_is_asked_about(browser, site, call, monkeypatch, tmp_path):
+    monkeypatch.setattr(approvals, "WAIT", 0.1)
+    page = tmp_path / "checkout.html"
+    page.write_text(CHECKOUT)
+    call("browser_open", url=str(page))
+    call("permission_set", via="cli", level="ask")
+    call("browser_press", name="Terms")
+    for action, args in {"browser_press": {"name": "Continue"}, "browser_script": {"script": "document.forms[0].submit()"},
+                         "browser_fill": {"fields": {"Login": "hunter2"}}, "browser_key": {"key": "Enter"}}.items():  # fmt: skip
+        with pytest.raises(AgentdError, match="waits for the person"):
+            call(action, **args)
+    asked = {q["text"]: q for q in call("approval_list")}
+    button = asked["Pressing on a web page: Continue"]
+    assert button["kinds"] == ["payments"] and 'button "Continue"' in button["detail"] and "Checkout" in button["detail"]
+    assert "hunter2" not in str(asked)
+    call("approval_answer", via="cli", number=button["id"], answer="yes")
+    call("browser_press", name="Continue")
+    assert call("browser_tabs")[0]["title"] == "Paid"
+    call("permission_set", via="cli", level="full")

@@ -4,8 +4,9 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, memory.py what agents remember, apps.py the terminal and editor that people see, files.py
-the file manager, machine.py the layers under the desktop, and work.py what
+web.py the browser, memory.py what agents remember, apps.py the terminal and editor
+that people see, files.py the file manager, approvals.py what agents have to ask a
+person first, phone.py the paired phones, machine.py the layers under the desktop, and work.py what
 makes agents need fewer steps.
 """
 
@@ -18,12 +19,14 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from .approvals import PermissionActions
 from .apps import AppActions
 from .base import ActionError, system
 from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
 from .memory import MemoryActions
+from .phone import PhoneActions
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .store import StoreActions
@@ -35,16 +38,20 @@ PREFIXES = ".local/share/agentd/prefixes"
 BACKGROUND = "/usr/libexec/zorvak-background"
 
 # May run while agents are stopped, but only when asked for on the command line.
-OWNER_ACTIONS = {"undo", "restore", "resume"}
+OWNER_ACTIONS = {"undo", "restore", "resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair",
+                 "phone_remove"}  # fmt: skip
+# Never for agents.
+OWNER_ONLY = {"resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair", "phone_remove"}
 # What the Settings and Store apps ask to show their pages.
-APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "memory_find", "status", "log", "restore_points", "boot_status"}  # fmt: skip
-ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
+APP_LOOKS = {"phone_show", "setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
+             "app_progress", "background_show", "memory_find", "status", "log", "restore_points", "boot_status", "permission_show",
+             "approval_list"}  # fmt: skip
+ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", "approval_list", "phone_show"}
 
 
 class Actions(
     MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
-    MemoryActions,
+    MemoryActions, PermissionActions, PhoneActions,
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -428,6 +435,7 @@ class Actions(
     def stop(self) -> str:
         """Stop every agent and everything they started, until the owner resumes."""
         self._processes.stop_all()
+        self._approvals.forget()
         return "Agents are stopped"
 
     def resume(self) -> str:
@@ -446,7 +454,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions, MemoryActions)  # fmt: skip
+                      WorkActions, MemoryActions, PermissionActions, PhoneActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }
