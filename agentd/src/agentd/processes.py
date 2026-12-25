@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .config import Config
 
+
 CGROUPS = Path("/sys/fs/cgroup")
 
 
