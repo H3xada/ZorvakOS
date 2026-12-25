@@ -375,7 +375,7 @@ stop_one() {
     return "$ended"
 }
 check "one agent of a team is stopped alone" stop_one
-no_rest() { sleep 1; ! pgrep -af '^kwin_wayland --virtual' && ! grep /run/agentd/desks /proc/mounts && ! ls -A /run/agentd/desks | grep .; }
+no_rest() { sleep 1; ! pgrep -af '^kwin_wayland --virtual' && ! grep /run/agentd/desks /proc/mounts && [[ -z $(ls -A /run/agentd/desks) ]]; }
 check "nothing of a hidden desktop stays behind" no_rest
 
 # Settings and the store.

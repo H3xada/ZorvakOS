@@ -21,6 +21,7 @@ target_compile_options(zorvak-settings PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(zorvak-settings PRIVATE Qt6::Quick Qt6::Network)
 
 install(TARGETS zorvak-settings DESTINATION bin)
+# Hard links: with symbolic ones, the bar took the window of every one of them for Settings.
 foreach(name zorvak-store zorvak-skills zorvak-timeline zorvak-agent-home)
-    install(CODE "file(CREATE_LINK zorvak-settings \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/${name}\" SYMBOLIC)")
+    install(CODE "file(CREATE_LINK \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/zorvak-settings\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/${name}\")")
 endforeach()
