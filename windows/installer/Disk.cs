@@ -236,7 +236,8 @@ namespace ZorvakSetup
                 else
                 {
                     good = 0;
-                    Set("EnableKeyProtectors", null);
+                    try { Set("EnableKeyProtectors", null); }
+                    catch (SetupException) { } // not ready yet
                 }
                 Thread.Sleep(2000);
             }
