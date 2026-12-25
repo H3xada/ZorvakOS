@@ -1,5 +1,8 @@
 import json
+import subprocess
 import sys
+import threading
+import time
 import types
 
 import pytest
@@ -95,6 +98,27 @@ def test_agents_cannot_start_it_and_the_person_decides_what_is_kept(call, server
     assert call("teach_status")["steps"] == []
 
 
+def test_nothing_that_is_told_late_is_missed(server):
+    """A slow computer says what was typed last only a while after the end."""
+    actions = server.service.actions
+    lesson = actions._lesson = Lesson("")
+
+    def tell(message):
+        def later():
+            time.sleep(1)
+            actions._learn(event("fill", name="Customer", text="Ann", submit=False))
+            actions._learn({"did": "end"})
+
+        threading.Thread(target=later).start()
+        return True
+
+    actions._watch.teach = tell
+    actions._teaching, actions._listener = True, subprocess.Popen(["sleep", "60"])
+    actions._end_teaching(lesson)
+    actions._listener.wait()
+    assert lesson.steps[-1]["args"]["text"] == "Ann"
+
+
 # What is under the mouse. The modules that need a desktop are replaced.
 
 
@@ -169,6 +193,17 @@ def test_a_press_is_the_button_and_not_the_word_on_it(lesson):
     assert lesson.told[-1]["how"] == "double"
     lesson.click(35, 88, to=(200, 200))
     assert lesson.told[-1]["did"] == "drag"
+
+
+def test_a_press_that_is_told_late_is_what_was_there_then(lesson):
+    learner = lesson.learner
+    learner.moved(35, 88)
+    pressed = time.time()
+    learner.see({}, {**learner._windows})  # the press changed everything before anyone heard of it
+    learner.moved(300, 200)
+    learner.button("left", True, pressed)
+    learner.button("left", False, pressed)
+    assert (lesson.told[-1]["did"], lesson.told[-1]["name"]) == ("press", "OK")
 
 
 def test_text_is_read_from_its_field_and_passwords_never_are(lesson):

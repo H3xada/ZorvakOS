@@ -10,6 +10,7 @@ import contextlib
 import math
 import re
 import time
+from collections import deque
 from collections.abc import Callable
 
 from .controls import Control
@@ -71,7 +72,9 @@ class Learner:
     def __init__(self, tell: Callable[[dict], None], read_text: Callable[[Control], str]):
         self._tell, self._read_text = tell, read_text
         self.on = False
-        self._place = (0.0, 0.0)
+        # Where the mouse was and what was on the screen, with the time. News of a press can come late.
+        self._places: deque[tuple[float, float, float]] = deque(maxlen=500)
+        self._screens: deque[tuple[float, tuple]] = deque(maxlen=10)
         self._down: tuple | None = None
         self._last_press = (0.0, "", (0.0, 0.0))
         self._field: tuple[Control, str, str] | None = None  # what is typed in, its name and program
@@ -96,6 +99,7 @@ class Learner:
         self._controls = [c for found in programs.values() for c in found]
         self._programs = {id(c): name for name, found in programs.items() for c in found}
         self._windows = windows
+        self._screens.append((time.time(), (self._controls, self._programs, windows)))
         if self._typed:
             self._look_at_field()
 
@@ -105,20 +109,40 @@ class Learner:
         name = self._programs.get(id(control), "") if control is not None and control.element is not None else ""
         return name or str(shown.get("app", ""))
 
-    def moved(self, x: float, y: float) -> None:
-        self._place = x, y
+    def moved(self, x: float, y: float, at: float | None = None) -> None:
+        self._places.append((time.time() if at is None else at, x, y))
+
+    def _place(self, at: float) -> tuple[float, float]:
+        """Where the mouse was at that time."""
+        here = next((p for p in reversed(self._places) if p[0] <= at), self._places[0] if self._places else (0, 0.0, 0.0))
+        return here[1], here[2]
+
+    def _screen_at(self, at: float, place: tuple[float, float]) -> tuple:
+        """What was on the screen when the mouse was pressed there, not what the press made of it."""
+        now = self._controls, self._programs, self._windows
+        before = next((seen for when, seen in reversed(self._screens) if when <= at), now)
+        if before is not now and under(*place, before[0], before[2])[0] is None:
+            _, window = under(*place, now[0], now[2])
+            if window and window not in before[2]:
+                return now  # it had only just opened
+        return before
 
     # The mouse
 
-    def button(self, which: str, down: bool) -> None:
+    def button(self, which: str, down: bool, at: float | None = None) -> None:
+        at = time.time() if at is None else at
+        here = self._place(at)
         if down:
             self._finish_typing()
-            control, window = under(*self._place, self._controls, self._windows)
+            now = self._controls, self._programs, self._windows
+            self._controls, self._programs, self._windows = self._screen_at(at, here)
+            control, window = under(*here, self._controls, self._windows)
             # Worked out now, because the press can change what is on the screen before the button is released.
             shown = self._windows.get(window, {})
             event = {"app": shown.get("app", ""), "opens": shown.get("file", ""),
-                     "program": self._program(control, window), "on_page": self._on_page(self._place, window)}  # fmt: skip
-            self._down = which, control, window, self._place, event, self._same(control)
+                     "program": self._program(control, window), "on_page": self._on_page(here, window)}  # fmt: skip
+            self._down = which, control, window, here, event, self._same(control)
+            self._controls, self._programs, self._windows = now
             return
         if self._down is None:
             return
@@ -126,8 +150,8 @@ class Learner:
         self._down = None
         if not window:
             return
-        if math.dist(place, self._place) > FAR:
-            onto, other = under(*self._place, self._controls, self._windows)
+        if math.dist(place, here) > FAR:
+            onto, other = under(*here, self._controls, self._windows)
             if control is not None and onto is not control:
                 target = onto.name if onto else self._windows.get(other, {}).get("caption", "")
                 self._tell({**event, "did": "drag", "name": _one_line(control.name), "onto": _one_line(target)})
@@ -137,13 +161,13 @@ class Learner:
             return
         if is_password(control) or "editable" in control.states:
             return  # going into a field; what is typed there comes later
-        name, now = _one_line(control.name), time.monotonic()
+        name = _one_line(control.name)
         then, before, there = self._last_press
-        if which == "left" and before == name and now - then < 0.5 and math.dist(there, place) < FAR:
+        if which == "left" and before == name and at - then < 0.5 and math.dist(there, place) < FAR:
             self._last_press = (0.0, "", place)
             self._tell({**event, "did": "press", "how": "double", "name": name, "role": control.role})
             return
-        self._last_press = now, name, place
+        self._last_press = at, name, place
         self._tell({**event, "did": "press", "how": "right" if which == "right" else "", "name": name,
                     "role": control.role, "same": same})  # fmt: skip
 
