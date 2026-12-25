@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -368,6 +369,10 @@ def test_what_the_person_saves_while_an_agent_works_is_not_the_agents(call, home
     script = (f"import os,time; f=open('{home}/db','a'); f.write('mine'); f.flush(); "
               f"g=open('{home}/letter.new','w'); g.write('mine'); g.close(); os.replace('{home}/letter.new','{home}/letter'); "
               f"time.sleep(3)")  # fmt: skip
+    # In a control group of its own, as everything a person opens is, and not in the one of agentd.
+    group = Path(os.environ["AGENTD_TEST_CGROUP"] + "-person")
+    group.mkdir(exist_ok=True)
+    script = f"open('{group}/cgroup.procs','w').write('0'); {script}"
     editor = subprocess.Popen(["python3", "-c", script], start_new_session=True)
     # Not a child of agentd, which is this very process in the tests.
     changes._parent, parent = (lambda pid: 1), changes._parent
@@ -376,6 +381,7 @@ def test_what_the_person_saves_while_an_agent_works_is_not_the_agents(call, home
     finally:
         changes._parent = parent
         editor.wait()
+        group.rmdir()
     number = next(s["step"] for s in call("timeline_list")["steps"] if s["action"] == "shell_run")
     assert [f["path"] for f in step(call, number)["changed"]] == [f"{home}/made"]
     call("timeline_go_back", step=number)
