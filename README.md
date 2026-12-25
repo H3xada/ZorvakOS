@@ -37,17 +37,17 @@ It is free and open source, for anyone to use or change.
 
 ## Why it was made
 
-ZorvakOS was made mainly for research and experimenting: what changes when the whole system is built for AI
-agents? One goal is to **save tokens**, the pieces of text an AI model reads and writes, which cost time and money.
+Much of what an AI agent reads is not your task but descriptions of its tools. That uses up **tokens**, the pieces
+of text a model reads and writes, which cost time and money. **ZorvakOS was made to solve this problem.** It is mainly
+a project for research and experimenting: what changes when the whole system is built for AI agents?
 
-Much of what an agent reads is not your task but descriptions of its tools. Anthropic, the company behind Claude,
-[wrote about this](https://www.anthropic.com/engineering/advanced-tool-use):
+Anthropic, the company behind Claude, [wrote about the problem](https://www.anthropic.com/engineering/advanced-tool-use):
 
 - 58 tools took about 55,000 tokens before the conversation even started.
 - Letting the agent look up tools only when it needs them used **85% fewer tokens**.
 - Doing many steps in one go used 37% fewer on average, in complex research tasks.
 
-ZorvakOS tries the same ideas on a whole computer. An agent starts with a short list of tools and looks up the
+ZorvakOS brings these ideas to a whole computer. An agent starts with a short list of tools and looks up the
 rest, does many steps in one call, and reads the screen as text.
 
 These are Anthropic's numbers, not ours. How many tokens ZorvakOS saves **has not been measured yet**.
