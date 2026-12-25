@@ -15,7 +15,7 @@ disk=/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /sysroot | sed 's/\[.*//')" |
 efibootmgr > "$out/entries.txt"
 journalctl -b --no-pager -u zorvakos-setup.service > "$out/first-start.txt"
 bootc status --json | jq -r .spec.image.image > "$out/image.txt"
-locale > "$out/place.txt"; localectl >> "$out/place.txt"; timedatectl >> "$out/place.txt"
+locale > "$out/place.txt"; { localectl; cat /etc/locale.conf /etc/xdg/kxkbrc; locale -a | head -n 40; } >> "$out/place.txt" 2>&1; timedatectl >> "$out/place.txt"
 
 check "agentd answers" timeout 60 bash -c 'until aictl status; do sleep 0.2; done'
 check "the login screen is up" systemctl is-active display-manager.service
@@ -30,6 +30,8 @@ check "its space is used" bash -c "(( \$(sfdisk -F --bytes $disk | sed -n '1s/.*
 check "the file system fills its partition" bash -c '(( $(blockdev --getsize64 "$(findmnt -no SOURCE /sysroot | sed "s/\[.*//")") - $(btrfs filesystem usage -b /sysroot | awk "/Device size/ { print \$3 }") < 2 ** 24 ))'
 check "the setup start entry is gone" bash -c '! efibootmgr | grep "ZorvakOS Setup"'
 check "the setup leftovers are gone" bash -c '[[ ! -e /etc/zorvakos-setup && ! -e /etc/systemd/system/zorvakos-setup.service ]]'
+check "the language came along" grep -q 'LANG="\?en_US.UTF-8' /etc/locale.conf
+check "the keyboard came along" bash -c 'localectl | grep -q "X11 Layout: de$" && grep -qx LayoutList=de /etc/xdg/kxkbrc'
 check "the time zone came along" bash -c 'timedatectl show -p Timezone --value | grep -qx Asia/Dubai'
 check "the other disk is as it was" bash -c 'mkdir -p /run/other && mount -o ro /dev/disk/by-label/OTHERDISK /run/other && grep -qx "keep me" /run/other/keep.txt'
 umount /run/other

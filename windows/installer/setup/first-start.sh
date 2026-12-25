@@ -15,6 +15,7 @@ if [[ ${1:-} == install ]]; then
     cat > "$root$unit" << UNIT
 [Unit]
 Description=Remove the ZorvakOS setup partition
+Before=display-manager.service
 [Service]
 Type=oneshot
 ExecStart=/bin/bash $here/first-start.sh
@@ -31,6 +32,23 @@ fi
 
 # shellcheck disable=SC1091 # made in Windows
 . "$here/windows.conf"
+
+# The language and keyboard of Windows; the installer leaves them out of this kind of system.
+layouts='' variants='' options=''
+while IFS= read -r one; do # "de" or "ch (fr)"
+    variant=''
+    [[ $one != *\(* ]] || variant=${one#*\(}
+    layouts+=${layouts:+,}${one%% *}
+    variants+=,${variant%\)}
+done <<< "${KEYBOARD//,/$'\n'}"
+variants=${variants#,}
+[[ $layouts != *,* ]] || options=grp:alt_shift_toggle
+localectl set-x11-keymap "$layouts" pc105 "$variants" "$options"
+if [[ $layouts != us && ! -e /etc/xdg/kxkbrc ]]; then # the desktop has its own list
+    printf '[Layout]\nUse=true\nLayoutList=%s\nVariantList=%s\nResetOldOptions=true\nOptions=%s\n' "$layouts" "$variants" "$options" > /etc/xdg/kxkbrc
+fi
+localectl set-locale "LANG=$LANGUAGE"
+
 part=$(lsblk -lnpo NAME,PARTUUID | awk -v id="$SETUP_ID" '$2 == id { print $1 }')
 if [[ -n $part ]]; then
     findmnt "$part" > /dev/null && umount "$part"
@@ -48,7 +66,7 @@ number=$(cat "/sys/class/block/${root#/dev/}/partition") || exit 1
 disk=/dev/$(lsblk -no PKNAME "$root" | head -n 1)
 echo ', +' | sfdisk --no-reread --force -N "$number" "$disk"
 partx -u "$root"
-btrfs filesystem resize max /sysroot || exit 1
+btrfs filesystem resize max /var || exit 1 # the same file system as /sysroot, which is read-only
 
 systemctl disable zorvakos-setup.service
 rm -rf "$unit" "$here"

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace ZorvakSetup
 {
@@ -106,6 +108,49 @@ namespace ZorvakSetup
         public static Partition At(ulong offset, ulong size)
         {
             return Find().Partitions.FirstOrDefault(p => p.Offset == offset && p.Size == size && p.Letter != Find().Windows.Letter);
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+        /// <summary>
+        /// The partition's place in the table on the disk, which is what the firmware goes by. Windows numbers
+        /// new partitions differently until its next start.
+        /// </summary>
+        public uint NumberInTable(Guid partition)
+        {
+            const uint Read = 0x80000000, ShareAll = 3, Existing = 3;
+            using (SafeFileHandle handle = CreateFileW(@"\\.\PhysicalDrive" + Number, Read, ShareAll, IntPtr.Zero, Existing, 0, IntPtr.Zero))
+            {
+                if (handle.IsInvalid) throw new SetupException("The disk's partition table could not be read.", new System.ComponentModel.Win32Exception());
+                using (var disk = new FileStream(handle, FileAccess.Read, (int)SectorSize))
+                {
+                    byte[] header = ReadAt(disk, SectorSize, (int)SectorSize);
+                    ulong table = BitConverter.ToUInt64(header, 72) * SectorSize;
+                    uint count = BitConverter.ToUInt32(header, 80), size = BitConverter.ToUInt32(header, 84);
+                    if (System.Text.Encoding.ASCII.GetString(header, 0, 8) == "EFI PART" && count <= 1024 && size >= 128 && size <= 4096)
+                    {
+                        byte[] entries = ReadAt(disk, table, (int)((count * size + SectorSize - 1) / SectorSize * SectorSize));
+                        byte[] id = partition.ToByteArray();
+                        for (uint i = 0; i < count; i++)
+                            if (entries.Skip((int)(i * size) + 16).Take(16).SequenceEqual(id)) return i + 1;
+                    }
+                }
+            }
+            throw new SetupException("The prepared installer is not in the disk's partition table. Please begin again.");
+        }
+
+        static byte[] ReadAt(FileStream disk, ulong place, int size)
+        {
+            var data = new byte[size];
+            disk.Position = (long)place;
+            for (int have = 0; have < size;)
+            {
+                int got = disk.Read(data, have, size - have);
+                if (got <= 0) throw new IOException("The disk ended early.");
+                have += got;
+            }
+            return data;
         }
 
         public static void Delete(Partition partition)

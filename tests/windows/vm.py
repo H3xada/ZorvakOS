@@ -126,14 +126,18 @@ class Machine:
         self.shots = 0
         self.resets = 0
         self.disk, self.other, self.vars = folder / "disk.qcow2", folder / "other.qcow2", folder / "vars.qcow2"
-        sh("qemu-img", "create", "-q", "-f", "qcow2", self.disk, "80G")
         content = folder / "other"
         content.mkdir()
         (content / "keep.txt").write_text("keep me\n")
         sh("mkfs.ext4", "-q", "-L", "OTHERDISK", "-d", content, folder / "other.img", "64M")
         sh("qemu-img", "convert", "-f", "raw", "-O", "qcow2", folder / "other.img", self.other)
-        if uefi:
-            source = OVMF / ("OVMF_VARS_4M.ms.fd" if secure else "OVMF_VARS_4M.fd")
+        self.empty()
+
+    def empty(self):
+        """An empty disk and firmware settings as from the factory."""
+        sh("qemu-img", "create", "-q", "-f", "qcow2", self.disk, "80G")
+        if self.uefi:
+            source = OVMF / ("OVMF_VARS_4M.ms.fd" if self.secure else "OVMF_VARS_4M.fd")
             sh("qemu-img", "convert", "-f", "raw", "-O", "qcow2", source, self.vars)
 
     def start(self, *extra, until_restart=False, online=True, disk_first=False):
@@ -290,21 +294,25 @@ def install_windows(vm, windows_iso):
     shutil.copy(HERE / "agent.ps1", answers)
     sh("xorriso", "-as", "mkisofs", "-quiet", "-J", "-R", "-V", "ANSWERS", "-o", vm.folder / "answers.iso", answers)
 
-    log("Installing Windows")
-    vm.start("-drive", f"if=none,id=windows,media=cdrom,readonly=on,file={windows_iso}", "-device", "ide-cd,bus=ide.2,drive=windows,bootindex=1",
-             "-drive", f"if=none,id=answers,media=cdrom,readonly=on,format=raw,file={vm.folder}/answers.iso", "-device", "ide-cd,bus=ide.3,drive=answers",
-             online=False,  # no updates before the first start
-             disk_first=True)  # only here: later starts must follow the firmware's own list
-    for _ in range(20):  # "Press any key to boot from CD"
-        vm.ask("send-key", keys=[{"type": "qcode", "data": "ret"}])
-        time.sleep(1)
-    for minute in range(40):
+    for attempt in range(3):  # Windows' own setup sometimes stops for good halfway
+        log("Installing Windows")
+        vm.start("-drive", f"if=none,id=windows,media=cdrom,readonly=on,file={windows_iso}", "-device", "ide-cd,bus=ide.2,drive=windows,bootindex=1",
+                 "-drive", f"if=none,id=answers,media=cdrom,readonly=on,format=raw,file={vm.folder}/answers.iso", "-device", "ide-cd,bus=ide.3,drive=answers",
+                 online=False,  # no updates before the first start
+                 disk_first=True)  # only here: later starts must follow the firmware's own list
+        for _ in range(20):  # "Press any key to boot from CD"
+            vm.ask("send-key", keys=[{"type": "qcode", "data": "ret"}])
+            time.sleep(1)
+        for _ in range(25):
+            if COMMANDS.last_seen:
+                break
+            vm.shot("windows-setup")
+            time.sleep(60)
         if COMMANDS.last_seen:
             break
-        vm.shot("windows-setup")
-        if minute % 10 == 9:
-            vm.show()
-        time.sleep(60)
+        vm.show()
+        vm.cut()
+        vm.empty()
     else:
         raise TimeoutError("Windows was not installed")
     log("Windows runs: " + COMMANDS.run("(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version"))

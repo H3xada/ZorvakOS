@@ -162,7 +162,9 @@ namespace ZorvakSetup
             {
                 if (Changes.Exist)
                 {
-                    last = Changes.LastResult() ?? "ZorvakOS Setup stopped before it was finished.";
+                    last = Changes.LastResult() ?? (Changes.Get("Restarted") == 1
+                        ? "The installer did not start or was interrupted, before it erased anything."
+                        : "ZorvakOS Setup stopped before it was finished.");
                     Changes.Undo();
                 }
                 computer = Computer.Look();

@@ -224,10 +224,11 @@ namespace ZorvakSetup
             Partition partition = WindowsDisk.At(Changes.Get("Offset"), Changes.Get("Size"));
             if (partition == null) throw new SetupException("The prepared installer is gone. Please begin again.");
             PauseBitLocker();
-            Firmware.StartOnce(partition.Number, partition.Offset / disk.SectorSize, partition.Size / disk.SectorSize, partition.Id);
+            Firmware.StartOnce(disk.NumberInTable(partition.Id), partition.Offset / disk.SectorSize, partition.Size / disk.SectorSize, partition.Id);
             // If the installer comes back to Windows, this program opens again and says why.
             using (RegistryKey key = Registry.LocalMachine.CreateSubKey(RunOnce))
                 key.SetValue(RunOnceName, "\"" + Assembly.GetExecutingAssembly().Location + "\"");
+            Changes.Set("Restarted", 1);
             Shutdown("/r /t 0");
         }
 
@@ -316,7 +317,8 @@ namespace ZorvakSetup
                 .Replace("@NAME@", account.Name).Replace("@PASSWORD@", account.PasswordHash));
             Directory.CreateDirectory(root + "zorvak");
             foreach (string script in new[] { "before.sh", "failed.sh", "first-start.sh" }) Write(root + @"zorvak\" + script, Resource(script));
-            Write(root + @"zorvak\windows.conf", "SETUP_ID=" + partition.Id + "\nWINDOWS_ID=" + disk.Windows.Id + "\n");
+            Write(root + @"zorvak\windows.conf", "SETUP_ID=" + partition.Id + "\nWINDOWS_ID=" + disk.Windows.Id +
+                "\nLANGUAGE=" + place[0] + "\nKEYBOARD=\"" + place[1].Replace("'", "") + "\"\n");
             Write(root + @"zorvak\SHA256SUMS", string.Concat(sums.Select(s => s.Value + "  " + s.Key + "\n")));
         }
 
