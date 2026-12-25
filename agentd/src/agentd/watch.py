@@ -116,6 +116,7 @@ class Watch:
         self._ended = False
         self._problem = ""
         self.taught = None  # called with what the person does while they teach
+        self.on_picture = None  # set by the service: takes the number of a step and a picture
 
     def start(self) -> None:
         for follow in (self._follow_screen, self._follow_log):
@@ -141,6 +142,10 @@ class Watch:
     def teach(self, message: dict) -> bool:
         """Pass on what the person does while they teach. Only the watcher knows what is under the mouse."""
         return self._tell_watcher({"teach": message})
+
+    def take_picture(self, step: int) -> None:
+        """Ask for a picture of the screen for the timeline; it comes a moment later, or not at all."""
+        self._tell_watcher({"picture": step})
 
     def _tell_watcher(self, message: dict) -> bool:
         watcher = self._watcher
@@ -190,6 +195,8 @@ class Watch:
                     self._save_screen(message["screen"])
                 elif "windows_programs" in message:
                     self._look_into(message["windows_programs"])
+                elif "picture" in message:
+                    self.on_picture(message["picture"], message["jpeg"])
                 elif "note" in message:
                     self._note(message["note"])
         finally:

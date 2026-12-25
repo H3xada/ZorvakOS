@@ -102,12 +102,12 @@ QString AgentFeed::userOf(const QString &caption, const QString &windowClass, bo
     return {};
 }
 
-void AgentFeed::send(const QString &action)
+void AgentFeed::send(const QString &action, const QJsonObject &args)
 {
     auto *socket = new QLocalSocket(this);
-    connect(socket, &QLocalSocket::connected, socket, [socket, action] {
+    connect(socket, &QLocalSocket::connected, socket, [socket, action, args] {
         // "cli" with no agent's name is how agentd knows its owner.
-        const QJsonObject request{{u"action"_s, action}, {u"args"_s, QJsonObject()}, {u"agent"_s, u"owner"_s}, {u"via"_s, u"cli"_s}};
+        const QJsonObject request{{u"action"_s, action}, {u"args"_s, args}, {u"agent"_s, u"owner"_s}, {u"via"_s, u"cli"_s}};
         socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     });
     connect(socket, &QLocalSocket::readyRead, this, [this, socket, action] {

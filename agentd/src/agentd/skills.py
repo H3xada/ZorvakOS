@@ -93,7 +93,7 @@ class SkillActions(Base):
             raise ActionError(f"There is no skill named {name!r}; skill_list names them")
         skill = skill_files.read_folder(folder)
         try:
-            about = json.loads(self._about(name).read_text())
+            about = json.loads(self._skill_about(name).read_text())
         except (OSError, ValueError):
             about = {"from": "unknown", "digest": ""}
         if skill.digest != about["digest"]:
@@ -105,7 +105,7 @@ class SkillActions(Base):
             raise ActionError("A skill's name has small letters and digits, with single hyphens between them")
         return self._config.skills / name
 
-    def _about(self, name: str) -> Path:
+    def _skill_about(self, name: str) -> Path:
         return self._config.skills / ".about" / f"{name}.json"
 
     # Making and removing
@@ -127,7 +127,7 @@ class SkillActions(Base):
         skill = skill_files.write(name, description, instructions, inputs, steps)
         if self._skill_folder(name).is_dir():
             try:
-                origin = json.loads(self._about(name).read_text())["from"]
+                origin = json.loads(self._skill_about(name).read_text())["from"]
             except (OSError, ValueError, KeyError):
                 origin = "unknown"
             if origin not in ("here", "unknown"):
@@ -137,7 +137,7 @@ class SkillActions(Base):
 
     def _put(self, skill: Skill, origin: str) -> None:
         with self._skill_lock:
-            folder, about = self._skill_folder(skill.name), self._about(skill.name)
+            folder, about = self._skill_folder(skill.name), self._skill_about(skill.name)
             shown = self._config.skills / ".agents" / skill.name
             self._keep(f"save the skill {skill.name}", [folder, about, shown])
             for place in (folder, shown):
@@ -178,7 +178,7 @@ class SkillActions(Base):
         if not folder.is_dir():
             raise ActionError(f"There is no skill named {name!r}")
         with self._skill_lock:
-            about, shown = self._about(name), self._config.skills / ".agents" / name
+            about, shown = self._skill_about(name), self._config.skills / ".agents" / name
             self._keep(f"remove the skill {name}", [folder, about, shown])
             shutil.rmtree(folder)
             about.unlink(missing_ok=True)
@@ -273,7 +273,7 @@ class SkillActions(Base):
 
     def _skill_origin(self, name: str) -> str:
         try:
-            return json.loads(self._about(name).read_text())["from"]
+            return json.loads(self._skill_about(name).read_text())["from"]
         except (OSError, ValueError, KeyError):
             return "unknown"
 

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Starts llama.cpp with the model that is in use, sized for this computer.
+models=/var/lib/zorvak-models/current
+file=$models/$(jq -r .file "$models/about.json")
+
+# How much the model can keep in mind at once. More takes more memory.
+context=16384
+[ "$(awk '/^MemTotal/ {print $2}' /proc/meminfo)" -gt 14000000 ] && context=32768
+
+# It frees its memory after ten quiet minutes, and loads again when asked something.
+exec /usr/libexec/zorvak-llama/llama-server \
+    --model "$file" --host /run/zorvak-model/model.sock \
+    --ctx-size "$context" --parallel 1 --cache-ram 512 --sleep-idle-seconds 600 \
+    --no-ui --no-slots --offline

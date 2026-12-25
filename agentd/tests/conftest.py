@@ -51,6 +51,8 @@ def config(tmp_path, home, monkeypatch):
 @pytest.fixture
 def server(config):
     with Server(config) as server:
+        # The tests are the owner and the agent in one program, which would make the owner an agent.
+        server.service._remember_agent = lambda pid: None
         threading.Thread(target=server.serve_forever, daemon=True).start()
         yield server
         server.service.processes.stop_all()

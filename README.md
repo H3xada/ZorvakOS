@@ -52,9 +52,8 @@ These are real pictures from test sessions.
 | ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, the Shadow desktop, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and pressing its button, installing one from the store, the browser, files, terminal, editor, settings and store apps, and news about notifications, crashes and failed services |
 | ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
-This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51675240893) on 24 December
-2026: 55 of 56 checks passed. The one that failed, about stopping an agent while only its own terminal is open,
-is being looked at. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
+This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51691129829) on 25 December
+2026: all 56 checks passed. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 
@@ -71,6 +70,11 @@ everything on its disk**.
 1. Install Claude Code, Codex or Gemini CLI in ZorvakOS.
 2. Open a terminal and start it as usual. It finds the computer's tools by itself.
 3. Ask it for something, such as "install Firefox and open it".
+
+**Without an account:** open **ZorvakOS Agent** from the menu to use an open AI model that runs on your own
+computer, or on a server you choose. Four models did small tasks with files, programs and services in a
+[test](docs/agents.md#how-well-they-did). Using the screen and the browser with them is not tested yet. See
+[open models](docs/agents.md#open-models).
 
 You can use the same tools yourself:
 
@@ -90,6 +94,7 @@ Other agents can connect through MCP, a common way to give agents tools. See
 | Stop all agents | Press **Meta + Shift + Escape** (Meta is the Windows key), or run `aictl stop` |
 | Let them work again | `aictl resume` |
 | Undo the latest action | `aictl undo` |
+| Replay what they did and go back to any point | Open **Time machine**, or run `aictl timeline list` |
 | See everything they did | `aictl log` |
 
 > [!IMPORTANT]

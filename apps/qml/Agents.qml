@@ -15,6 +15,8 @@ ColumnLayout {
     function look() {
         Agentd.ask("status", {}, (result, error) => {
             problem = error
+            permissions.look()
+            phones.look()
             if (result)
                 stopped = result.agents_stopped
         })
@@ -63,12 +65,27 @@ ColumnLayout {
         text: agents.problem
         color: Kirigami.Theme.negativeTextColor
     }
+    Permissions {
+        id: permissions
+        Layout.fillWidth: true
+        onFailed: reason => agents.problem = reason
+    }
+    Phones {
+        id: phones
+        Layout.fillWidth: true
+        onFailed: reason => agents.problem = reason
+    }
     Note {
-        Layout.topMargin: 12
+        Layout.topMargin: 28
         Layout.bottomMargin: 8
         text: qsTr("Latest actions")
         font.weight: Font.DemiBold
         Accessible.role: Accessible.Heading
+    }
+    Press {
+        Layout.bottomMargin: 12
+        text: qsTr("Open the time machine")
+        onClicked: Agentd.open("/usr/share/applications/zorvak-timeline.desktop")
     }
     Repeater {
         model: agents.steps

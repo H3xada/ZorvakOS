@@ -6,6 +6,7 @@ import pytest
 
 from agentd import automations, when
 from agentd.base import ActionError
+from agentd.client import call as send
 
 from .test_skills import INPUTS, MOVE, desktop, program  # noqa: F401
 
@@ -138,6 +139,24 @@ def test_automations_are_kept_switched_and_undone(call, config, server):
     assert call("automation_list") == []
     call("undo")
     assert [a["name"] for a in call("automation_list")] == ["a"]
+    call("automation_add", name="b", when="every hour", task="Say hello")
+    send("automation_add", {"name": "mine", "when": "every hour", "task": "Say hello"}, agent="owner", via="cli")
+    call("timeline_go_back", via="app", step=next(s["step"] for s in call("timeline_list")["steps"] if "automation b" in s["text"]))
+    assert [a["name"] for a in call("automation_list")] == ["a", "mine"]
+
+
+def test_an_automation_waits_longer_for_the_person_than_an_agent(call, home, monkeypatch):
+    monkeypatch.setattr("agentd.approvals.WAIT", 0.1)
+    (home / "old").write_text("x")
+    call("skill_save", name="s", description="d", steps=[{"action": "file_delete", "args": {"path": f"{home}/old"}}])
+    call("permission_set", via="cli", level="ask", ask_about=["delete"])
+    call("automation_add", name="a", when="every hour", skill="s")
+    call("automation_run", name="a")
+    until(lambda: call("approval_list"))
+    time.sleep(0.7)
+    call("approval_answer", via="app", number=call("approval_list")[0]["id"], answer="yes")
+    until(lambda: last(call, "a"))
+    assert last(call, "a")["ok"] and not (home / "old").exists()
 
 
 def test_a_task_goes_to_the_persons_agent_with_what_happened_as_information(call, home, desktop, at_work):  # noqa: F811

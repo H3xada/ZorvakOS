@@ -13,8 +13,9 @@ belong to them, choose which texts are asked for each time, and save.
   type in the ZorvakOS terminal. Where a thing has no name, the skill later stops and asks you to do that step.
 - It learns only between Start and Done, for half an hour at most, and a message stays on the screen all that time.
   Agents cannot start it.
-- What you type into password fields is not kept. The skill stops there and lets you type it. A password typed
-  into an ordinary field, or as part of a command, looks like any other text, so look over the steps before you save.
+- What you type into password fields is not kept, and neither are commands, texts and addresses that look like they
+  hold a password or a key. The skill stops there and lets you do it. A password that nothing marks as one looks like
+  any other text, so look over the steps before you save.
 
 ## Automations
 
@@ -36,6 +37,9 @@ agent uses your own account with its maker, and counts against what you may use 
 
 Stopping agents also stops automations. One that runs more than 500 times in an hour, or 20 times with an AI agent,
 is turned off, because it most likely starts itself.
+
+If you chose to be [asked before some steps](safety.md), that also counts for each step of a skill or automation. An
+automation waits half an hour for your answer, and then says that it did not work.
 
 ## Skills of others
 

@@ -223,7 +223,7 @@ def store(tmp_path, monkeypatch):
 def test_only_the_person_installs_what_strangers_made_and_only_what_they_saw(call, store, tmp_path):
     assert [s["installed"] for s in call("skill_search", query="thing")] == [False]
     seen = call("skill_details", source="shared")["seen"]
-    with pytest.raises(RuntimeError, match="Only the person"):
+    with pytest.raises(RuntimeError, match="Only the owner"):
         call("skill_install", source="shared", seen=seen)
     with pytest.raises(RuntimeError, match=f"See how this computer(.|\n)*--seen {seen}"):
         call("skill_install", via="cli", source="shared")
@@ -242,6 +242,23 @@ def test_an_agent_cannot_press_install(server, call, store):
         call("screen_press", name="Install")  # there is no screen here, but it counts
     with pytest.raises(RuntimeError, match="just now"):
         call("skill_install", via="app", source="shared", seen=seen)
+
+
+def test_a_step_of_a_skill_is_asked_about_and_secrets_in_it_are_not_logged(call, home, config, server, monkeypatch):
+    monkeypatch.setattr("agentd.approvals.WAIT", 0.3)
+    (home / "old").write_text("x")
+    steps = [{"action": "file_delete", "args": {"path": f"{home}/old"}}, {"action": "shell_run", "args": {"command": ": --token hunter22"}}]
+    call("skill_save", name="tidy", description="d", steps=steps)
+    call("permission_set", via="cli", level="ask", ask_about=["delete"])
+    with pytest.raises(RuntimeError, match="Step 1 of 2 failed.*waits for the person"):
+        call("skill_run", name="tidy")
+    (question,) = call("approval_list")
+    assert question["agent"] == "skill: tidy" and (home / "old").exists()
+    call("approval_answer", via="app", number=question["id"], answer="yes")
+    assert call("skill_run", name="tidy")["done"] and not (home / "old").exists()
+    server.service.history.settle()
+    logs = [config.state / "log.jsonl", *(config.state / "history").glob("timeline.db*")]
+    assert all(b"hunter22" not in f.read_bytes() for f in logs)
 
 
 def test_files_that_are_not_the_ones_on_the_list_are_refused(call, store):

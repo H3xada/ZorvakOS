@@ -10,15 +10,16 @@ qt_add_executable(zorvak-settings main.cpp)
 qt_add_qml_module(zorvak-settings
     URI Zorvak
     QML_FILES
-        qml/Agents.qml qml/AppRow.qml qml/Automations.qml qml/Choose.qml qml/CutBox.qml qml/Entry.qml qml/Level.qml qml/Line.qml
-        qml/Note.qml qml/Press.qml qml/Settings.qml qml/SettingRow.qml qml/SideItem.qml qml/SkillFacts.qml
-        qml/SkillRow.qml qml/Skills.qml qml/Store.qml qml/Teach.qml qml/Toggle.qml qml/Wifi.qml
+        qml/Agents.qml qml/AppRow.qml qml/Automations.qml qml/Choose.qml qml/CutBox.qml qml/Entry.qml qml/Level.qml
+        qml/Line.qml qml/Memory.qml qml/Note.qml qml/Permissions.qml qml/Phones.qml qml/Press.qml qml/Settings.qml
+        qml/SettingRow.qml qml/SideItem.qml qml/SkillFacts.qml qml/SkillRow.qml qml/Skills.qml qml/Store.qml
+        qml/Teach.qml qml/Timeline.qml qml/TimelineBack.qml qml/TimelineStep.qml qml/Toggle.qml qml/Wifi.qml
     SOURCES agentd.h
 )
 target_compile_options(zorvak-settings PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(zorvak-settings PRIVATE Qt6::Quick Qt6::Network)
 
 install(TARGETS zorvak-settings DESTINATION bin)
-foreach(name zorvak-store zorvak-skills)
+foreach(name zorvak-store zorvak-skills zorvak-timeline)
     install(CODE "file(CREATE_LINK zorvak-settings \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/${name}\" SYMBOLIC)")
 endforeach()

@@ -4,7 +4,8 @@ Only the person can start it, a message stays on the screen for as long as it
 is on, and it ends by itself after half an hour. The mouse and keyboard are
 read only in that time. Which letters are typed is dropped right here;
 pointing.py reads the text from the field it went into, but never from a
-password field. The person sees every step before anything is saved.
+password field. What looks like a password or a key elsewhere is not kept either
+(hiding.py). The person sees every step before anything is saved.
 """
 
 import contextlib
@@ -20,6 +21,7 @@ from typing import Literal
 from . import skill_files
 from .base import ActionError, Base
 from .desktop import find_desktop
+from .hiding import is_secret_name, redact
 
 LONGEST = 1800
 INPUT = ["libinput", "debug-events", "--show-keycodes"]
@@ -85,6 +87,8 @@ class Lesson:
         if did == "command":
             self._command(event)
             return
+        if did == "fill" and _is_secret(event):
+            did, event = "secret", {**event, "did": "secret"}
         if app in DESKTOP or did == "end" or (did == "key" and event["key"] in MOVES_ONLY):
             return
         if app == TERMINAL:
@@ -124,6 +128,7 @@ class Lesson:
         """What has no name that would find it again is left to the person."""
         words = {
             "password": f"Type the password in {program}",
+            "secret": f"Type {event.get('name') or 'the password or key'} in {program}; it is not kept",
             "drag": f"Drag {event.get('name')} to {event.get('onto') or 'its new place'} in {program}",
             "press-unknown": f"Press the right place in {program}; it has no name",
             "press-many": f"Press the right {event.get('name')} in {program}; there are several",
@@ -137,7 +142,7 @@ class Lesson:
         if not event["on_page"] and did != "key":
             return  # the address bar and the buttons around the page; where they led is what counts
         if self.address and not self._in_web:
-            self._do("browser_open", url=self.address)
+            self._open(self.address)
         self._front, self._in_web = BROWSER, True
         self._page_press = time.monotonic()
         if did == "press" and event.get("same", 1) > 1:
@@ -161,10 +166,19 @@ class Lesson:
             self._front, self._in_web = BROWSER, True
             if self.steps and self.steps[-1].get("action") == "browser_open":
                 self.steps.pop()  # it only led on to this one
+            self._open(address)
+
+    def _open(self, address: str) -> None:
+        if redact(address) == address:
             self._do("browser_open", url=address)
+        else:  # it holds a key
+            self.steps.append({"person": f"Open this web page, with the key in its address: {redact(address)}"})
 
     def _command(self, event: dict) -> None:
         command, user = event["command"], "{{person}}"
+        if redact(command) != command:
+            self.steps.append({"person": f"Do this in the terminal, with the password or key in it: {redact(command)}"})
+            return
         if command.startswith("sudo "):
             command, user = command.removeprefix("sudo ").lstrip(), "root"
         self._do("shell_run", command=command, user=user, cwd=event["folder"])
@@ -386,6 +400,10 @@ def _menu_entry(app: str, home: Path) -> Path | None:
             if (entry := place / "applications" / f"{name}.desktop").is_file():
                 return entry
     return None
+
+
+def _is_secret(event: dict) -> bool:
+    return is_secret_name(event["name"]) or redact(event["text"]) != event["text"]
 
 
 def _field_name(args: dict) -> str:

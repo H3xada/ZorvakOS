@@ -1,3 +1,4 @@
+import json
 import sys
 import types
 
@@ -67,8 +68,20 @@ def test_pages_opened_by_hand_are_steps_and_pages_behind_links_are_not():
     assert [s["args"]["url"] for s in lesson.steps] == ["https://a.test/home"]
 
 
+def test_what_looks_like_a_password_or_a_key_is_left_to_the_person():
+    lesson = Lesson("")
+    lesson.add(event("fill", name="Security code", text="hunter22", submit=False))
+    lesson.add(event("fill", name="", text="TOKEN=hunter22", submit=False))
+    lesson.add({"did": "command", "command": "mysql --password=hunter22", "folder": "/"})
+    lesson.web_address("https://a.test/?token=hunter22")
+    assert "hunter22" not in json.dumps(lesson.steps)
+    asked = [s["person"] for s in lesson.steps if "person" in s]
+    assert len(asked) == 4 and asked[0] == "Type Security code in kcalc; it is not kept"
+    assert "mysql --password=***" in asked[2] and "https://a.test/?token=***" in asked[3]
+
+
 def test_agents_cannot_start_it_and_the_person_decides_what_is_kept(call, server, desktop, monkeypatch):  # noqa: F811
-    with pytest.raises(RuntimeError, match="Only the person"):
+    with pytest.raises(RuntimeError, match="Only the owner"):
         call("teach_start")
     lesson = server.service.actions._lesson = Lesson("")
     lesson.add(event("fill", name="Customer name", text="Ann", submit=False))

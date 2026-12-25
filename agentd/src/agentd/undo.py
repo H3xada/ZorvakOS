@@ -16,6 +16,7 @@ from pathlib import Path
 from .config import Config
 
 SNAPSHOT_DIR = ".agentd-snapshots"
+FEWEST = 3  # restore points that stay when the disk is nearly full
 BTRFS_SUBVOLUME_INODE = 256
 
 
@@ -48,6 +49,7 @@ class UndoStore:
         self.snapshots = config.home / SNAPSHOT_DIR
         self._lock = threading.RLock()
         self.by_itself = lambda: False  # whether an automation is at work, set by Base
+        self.pinned: set[int] = set()  # still being compared, see history.py
 
     def home_can_snapshot(self) -> bool:
         if not self.config.home.is_dir() or not shutil.which("btrfs"):
@@ -58,6 +60,11 @@ class UndoStore:
             ["stat", "-f", "-c", "%T", str(self.config.home)], capture_output=True, text=True
         )
         return result.stdout.strip() == "btrfs"
+
+    def disk_is_nearly_full(self) -> bool:
+        """A snapshot holds on to everything that is deleted after it."""
+        disk = shutil.disk_usage(self.dir)
+        return disk.free < min(5 << 30, disk.total // 20)
 
     def _save(self, record: dict) -> None:
         record.setdefault("by_itself", self.by_itself())
@@ -159,10 +166,13 @@ class UndoStore:
         _run(*command, f"{source}/", f"{target}/")
 
     def _prune(self) -> None:
+        keep = min(FEWEST, self.config.keep_checkpoints) if self.disk_is_nearly_full() else self.config.keep_checkpoints
         # An automation that runs often does not push out what a person may want to undo.
-        records, keep = self.records(), self.config.keep_checkpoints
+        records = self.records()
         old = [r for own in (False, True) for r in [r for r in records if r.get("by_itself", False) == own][keep:]]
         for record in old:
+            if record["id"] in self.pinned:
+                continue
             snapshot = self.snapshots / str(record["id"])
             if snapshot.exists():
                 _run("btrfs", "subvolume", "delete", str(snapshot))

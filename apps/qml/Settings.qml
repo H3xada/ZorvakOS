@@ -13,9 +13,10 @@ Window {
     readonly property var icons: ({
         look: "draw-brush", screen: "monitor", sound: "audio-volume-high-symbolic", network: "network-wireless-symbolic",
         power: "battery-080-symbolic", input: "input-mouse-symbolic", time: "clock", apps: "applications-all-symbolic",
-        system: "computer-laptop-symbolic", agents: "irc-operator",
+        system: "computer-laptop-symbolic", agents: "irc-operator", memory: "bookmarks",
     })
-    readonly property var names: ["look", "screen", "sound", "network", "power", "input", "time", "apps", "system", "agents"]
+    readonly property var names: ["look", "screen", "sound", "network", "power", "input", "time", "apps", "system", "agents", "memory"]
+    readonly property var ownPages: ({agents: agentsPage, memory: memoryPage}) // those that are not a list of settings
     readonly property var shown: found ?? (pages[page]?.settings ?? []).filter(s => s.unavailable === undefined)
 
     function show_page(name) {
@@ -25,9 +26,9 @@ Window {
         read()
     }
     function read() {
-        if (page === "agents") {
-            if (agents.item)
-                agents.item.look()
+        if (page in ownPages) {
+            if (own.item)
+                own.item.look()
             return
         }
         if (search.text)
@@ -145,7 +146,7 @@ Window {
                     quiet: true
                 }
                 Repeater {
-                    model: window.page === "agents" && !window.found ? [] : window.shown
+                    model: window.page in window.ownPages && !window.found ? [] : window.shown
 
                     SettingRow {
                         required property var modelData
@@ -155,11 +156,11 @@ Window {
                     }
                 }
                 Loader {
-                    id: agents
+                    id: own
                     Layout.fillWidth: true
-                    active: window.page === "agents" && !window.found
+                    active: window.page in window.ownPages && !window.found
                     visible: active
-                    sourceComponent: Agents {}
+                    sourceComponent: window.ownPages[window.page] ?? null
                 }
                 Loader {
                     Layout.fillWidth: true
@@ -202,9 +203,11 @@ Window {
 
     readonly property var titles: ({
         look: qsTr("Look"), screen: qsTr("Screen"), sound: qsTr("Sound"), network: qsTr("Network"), power: qsTr("Power"),
-        input: qsTr("Mouse and keyboard"), time: qsTr("Time and language"), apps: qsTr("Default apps"), system: qsTr("System"), agents: qsTr("Agents"),
+        input: qsTr("Mouse and keyboard"), time: qsTr("Time and language"), apps: qsTr("Default apps"), system: qsTr("System"), agents: qsTr("Agents"), memory: qsTr("Memory"),
     })
 
+    Component { id: agentsPage; Agents {} }
+    Component { id: memoryPage; Memory {} }
     Component {
         id: update
         RowLayout {

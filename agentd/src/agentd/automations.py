@@ -22,6 +22,7 @@ from . import when as moments
 from .arrivals import Arrivals
 from .base import ActionError, Base
 from .desktop import find_desktop
+from .hiding import redact
 from .processes import Stopped
 from .skills import needs_person
 
@@ -102,7 +103,7 @@ class AutomationActions(Base):
             "since": _now(), "last": None, "made_by": "you" if caller["agent"] in ("owner", "") else caller["agent"],
         }  # fmt: skip
         with self._automation_lock:
-            self._keep(f"add the automation {name}", [self._automation_file])
+            self._automation_was(name, f"add the automation {name}")
             self._automations[name] = automation
             self._ran.pop(name, None)
             self._circles.discard(name)
@@ -128,7 +129,7 @@ class AutomationActions(Base):
         """Turn an automation on or off. What was missed while it was off is not done later."""
         with self._automation_lock:
             automation = self._named(name)
-            self._keep(f"turn {name} {'on' if on else 'off'}", [self._automation_file])
+            self._automation_was(name, f"turn {name} {'on' if on else 'off'}")
             automation["on"] = on
             if on:
                 automation["since"] = _now()
@@ -143,7 +144,7 @@ class AutomationActions(Base):
         """Delete an automation. The skill it used stays. Can be undone."""
         with self._automation_lock:
             self._named(name)
-            self._keep(f"remove the automation {name}", [self._automation_file])
+            self._automation_was(name, f"remove the automation {name}")
             del self._automations[name]
             self._waiting.pop(name, None)
             self._save_automations()
@@ -171,20 +172,21 @@ class AutomationActions(Base):
         if self._arrivals is not None:
             self._arrivals.wake()
 
-    def _read_automations_again(self) -> None:
-        """After an undo put the file back."""
+    def _automation_was(self, name: str, label: str) -> None:
+        """Make the change that comes now undoable. How this automation went meanwhile is no part of it."""
+        before = self._automations.get(name)
+        self._reversible(label, "_automation_put_back", name=name, before=before and {**before})
+
+    def _automation_put_back(self, name: str, before: dict | None) -> None:
         with self._automation_lock:
-            try:
-                kept = json.loads(self._automation_file.read_text())
-            except FileNotFoundError:
-                kept = []
-            except (OSError, ValueError):
-                return
-            for automation in kept:
+            self._automation_was(name, f"change the automation {name} back")
+            self._waiting.pop(name, None)
+            if before is None:
+                self._automations.pop(name, None)
+            else:
                 # What it missed since then is over.
-                automation["since"] = _now()
-            self._automations = {a["name"]: a for a in kept}
-            self._look_again()
+                self._automations[name] = {**before, "since": _now()}
+            self._save_automations()
 
     # Noticing that it is time
 
@@ -375,6 +377,7 @@ class AutomationActions(Base):
                     own[str(self._path(value))] = now
 
     def _ended(self, name: str, ok: bool, said: str, tell: bool = True) -> None:
+        said = redact(said)
         with self._automation_lock:
             automation = self._automations.get(name)
             if automation is None or (ok and name in self._circles):

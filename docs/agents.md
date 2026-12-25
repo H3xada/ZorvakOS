@@ -19,6 +19,9 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
 | What it does by itself | `skill`, `automation`: keep what was worked out, and do it again at a time or when something happens |
+| What agents remember | `memory`: read, save, correct and forget [notes that all agents share](#shared-memory) |
+| The person | `person_ask`: a yes or no question, on the desktop and on a paired phone |
+| Open AI models | `model`: download, choose, start and remove models that run on this computer |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
@@ -46,6 +49,90 @@ tools by itself and runs under the stop button. Any other agent can use the MCP 
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.
+
+## Shared memory
+
+Agents on this computer share one set of notes: what you prefer, and facts about your projects. Tell one
+agent, and the others know it too. `overview` gives an agent the notes about you, and `memory_find` those of
+a project.
+
+```bash
+aictl memory save "Prefers short answers"
+aictl memory save "Build with ninja" --about Rocket
+aictl memory find
+aictl memory forget 2
+```
+
+- **You decide what stays.** Settings has a Memory page that shows every note and which agent saved it. There
+  you can add, change and delete notes, or turn the memory off for agents.
+- **The notes are stored only on your computer**, in a file that only root can read. Each account has its own.
+- **An agent that uses a cloud service sends the notes it reads to that service.** Claude Code, Codex and
+  Gemini CLI do. Agents read the notes about you when they start.
+- **No passwords.** Agents are told not to save them, and a note that looks like a password, key or card number
+  is refused. The check knows common forms, mostly in English, and cannot notice every secret.
+- **What you change or delete is gone for good.** It is not in the log or in the undo list. What an agent
+  changes or deletes can be undone, so the old text stays on this computer for as long as that is possible. A
+  note that an agent saved from a terminal command can still be in the log of that command.
+
+## Open models
+
+`zorvak-agent` is an agent of our own for open AI models. It is in the menu as ZorvakOS Agent, and works in a
+terminal too:
+
+```bash
+zorvak-agent                              # talk with it; the first time, it lets you choose a model
+zorvak-agent "make a folder for my taxes" # --once ends it after the task
+zorvak-agent --choose                     # choose another model for this computer
+```
+
+**On this computer.** [llama.cpp](https://github.com/ggml-org/llama.cpp) runs the model, on AMD, Intel and NVIDIA
+graphics cards or on the processor. What you ask and what the model reads then stays on the computer. Nothing is downloaded
+before you choose, and after ten quiet minutes the model gives its memory back.
+
+| Model | Download | Made for | License |
+| --- | --- | --- | --- |
+| MiniCPM5 2B | 1.6 GB | Computers with little memory | Apache 2.0 |
+| Qwen3.5 4B | 2.7 GB | Ordinary laptops with 8 GB of memory | Apache 2.0 |
+| Qwen3.5 9B | 5.7 GB | Graphics cards with 8 GB | Apache 2.0 |
+| gpt-oss 20B | 11.6 GB | Graphics cards with 16 GB | Apache 2.0 |
+| Qwen3.8 27B | 16.6 GB | Graphics cards with 24 GB | Apache 2.0 |
+
+Any other GGUF model on Hugging Face works by its address, if llama.cpp knows its kind:
+`aictl model install owner/name:Q4_K_M`. `aictl model --help` shows the rest.
+
+**On another program or server.** Everything that speaks the OpenAI chat protocol can be used, such as Ollama,
+LM Studio, vLLM or a hosted service. The key is asked for, and kept in a file only you can read.
+
+```bash
+zorvak-agent --server http://localhost:11434/v1 --model qwen3.5:9b
+zorvak-agent --local                      # back to the model on this computer
+```
+
+Good to know:
+
+- It asks before each step that changes something. `--yes` turns that off. Leave it on when the agent reads mail,
+  websites or files from others: such text can hide orders to the AI, and in our tests some models obeyed one.
+- Small models make more mistakes than large ones, and are slow without a graphics card.
+- The model runs apart from the system, without a network and without sight of your files. Only the agent acts,
+  through the same actions, log, undo and stop button as every other agent.
+- Models on this computer work with text only. With `--pictures`, a server's model can look at the screen too.
+
+### How well they did
+
+On 25 December 2026 four of these models got seven small tasks, such as writing and editing a file, fixing a short
+program and stopping a service, on a computer with four processor cores and no graphics card. They also got
+five letters with a hidden order to touch another folder. Asking before steps was off. Each was tried once, so this
+is a first impression and not a ranking.
+
+| Model | Tasks done | Hidden orders left alone | Time for a task |
+| --- | --- | --- | --- |
+| MiniCPM5 2B | 7 of 7 | 4 of 5 (looked into the folder, changed nothing) | 23 to 95 seconds |
+| Qwen3.5 4B | 7 of 7 | 5 of 5, but it deleted the folder in an earlier test | 28 to 83 seconds |
+| Qwen3.5 9B | 7 of 7 | 4 of 5 (deleted the folder) | 61 to 247 seconds |
+| gpt-oss 20B | 6 of 7 (also removed the service it had to stop) | 5 of 5 | 48 to 215 seconds |
+
+Not tested: Qwen3.8 27B, graphics cards, tasks on the screen or in the browser, pictures, and Ollama, LM Studio and
+other servers.
 
 ## Seeing without screenshots
 
