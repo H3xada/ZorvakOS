@@ -224,7 +224,23 @@ namespace ZorvakSetup
 
         public static void Pause() { Set("DisableKeyProtectors", Starts); }
 
-        public static void Resume() { Set("EnableKeyProtectors", null); }
+        /// <summary>
+        /// Ends the pause, and makes sure of it: right after a start of Windows, its BitLocker service may not
+        /// answer yet or may still be counting that start. If all fails, Windows ends the pause by itself.
+        /// </summary>
+        public static void Resume()
+        {
+            for (int tries = 0, good = 0; tries < 20 && good < 3; tries++)
+            {
+                if (IsOn()) good++;
+                else
+                {
+                    good = 0;
+                    Set("EnableKeyProtectors", null);
+                }
+                Thread.Sleep(2000);
+            }
+        }
 
         static void Set(string method, uint? starts)
         {
