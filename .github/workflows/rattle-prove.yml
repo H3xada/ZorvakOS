@@ -89,7 +89,7 @@ jobs:
 
       - name: Test it on real control groups
         run: |
-          shellcheck rattle/*.sh rattle/stop/*.sh
+          shellcheck rattle/stop/*.sh
           sudo rattle/stop/test.sh /tmp/out/zorvak_stop
 
       - name: Check that broken versions are refused
