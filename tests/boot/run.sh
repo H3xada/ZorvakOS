@@ -9,6 +9,7 @@ work=$(mktemp -d)
 
 mkdir -p "$output" "$work/files"
 cp "$here/${CHECKS:-in-guest.sh}" "$work/files/in-guest.sh"
+cp "$here/hands.py" "$work/files/"
 python3 "$here/tiny-model.py" "$work/files/tiny.gguf"
 x86_64-w64-mingw32-gcc -mwindows -o "$work/files/hello.exe" "$here/hello.c"
 mkfs.ext4 -q -L ZTEST -d "$work/files" "$work/exchange.img" 512M
@@ -52,7 +53,7 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
 kill "$pictures"
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-for file in starts results timeline history image speed load memory processes keys first-status state login console programs team desks kwrite-tree browser screen press-exe model events failed journal-end serial asking phone question; do
+for file in starts results timeline history image speed load memory processes keys first-status state login console programs team desks speech bar kwrite-tree browser screen press-exe taught model events failed journal-end serial asking phone question; do
     [[ -s $output/$file.txt ]] || continue
     echo "::group::$file"
     tail -c 12000 "$output/$file.txt" | tr -d '\033\r'

@@ -67,6 +67,7 @@ class Base:
         self._undo = UndoStore(config)
         self._history = History(config, self._undo, processes)
         self._current = threading.local()
+        self._undo.by_itself = lambda: getattr(self._current, "caller", {}).get("via") == "automation"
         self._news = None  # set by the service: what happens on this computer
         self._parts: dict[str, object] = {}  # of the person's desktop, see PerDesktop
         self._person_watch = None  # set by the service: keeps the live copy of the screen

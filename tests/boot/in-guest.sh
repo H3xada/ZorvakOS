@@ -177,12 +177,63 @@ runuser -u tester -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key A
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
-check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
+# The agent home opens by itself at the first sign-in, and only then.
 as_tester() {
     local run
     run=/run/user/$(id -u tester)
     runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
 }
+home_opens() { aictl wait-for control "$1" --app-name zorvak-agent-home --timeout 40 | has true; }
+check "the agent home opens at the first sign-in" home_opens "Install and sign in"
+aictl screen shot --output "$out/agent-home.jpg" > /dev/null 2>&1
+aictl screen tree --app-name plasmashell > "$out/bar.txt" 2>&1
+home_closes() { aictl screen press "Not now" --app-name zorvak-agent-home; sleep 2; ! pgrep -u tester -f '^/usr/bin/zorvak-agent-home'; }
+check "the agent home closes" home_closes
+check "the agent home does not open by itself again" as_tester timeout 10 zorvak-agent-home --first-time
+# A stand-in for Claude Code that says it is signed in, because the test has no account.
+stand_in=/var/home/tester/.local/bin/claude
+as_tester mkdir -p "${stand_in%/*}"
+cat > "$stand_in" << 'END'
+#!/bin/bash
+[[ $1 == auth ]] && { echo '{"loggedIn": true, "email": "someone@example.com"}'; exit; }
+printf '%s\n' "$AGENTD_AGENT" "${@: -1}" > ~/agent-task
+sleep 600
+END
+chmod 0755 "$stand_in"
+home_starts() {
+    aictl app open zorvak-agent-home && home_opens "Use Claude" && aictl screen press "Use Claude" --app-name zorvak-agent-home &&
+        aictl screen fill "What do you want done?" "Make a folder" --app-name zorvak-agent-home &&
+        aictl screen shot --output "$out/agent-home-task.jpg" > /dev/null 2>&1 &&
+        aictl screen press Start --app-name zorvak-agent-home
+    aictl wait-for file /var/home/tester/agent-task --timeout 30 | has true || return
+    [[ $(< /var/home/tester/agent-task) == $'claude\nMake a folder' ]]
+}
+check "the agent home hands a task to the agent" home_starts
+sleep 2
+aictl screen shot --output "$out/agent-started.jpg" > /dev/null 2>&1
+home_stops() { aictl stop && sleep 1 && ! pgrep -u tester -f "$stand_in" && aictl resume; }
+check "stop ends an agent that the agent home started" home_stops
+rm "$stand_in"
+# A recording takes the place of a voice, and goes in through a microphone that is none.
+speech() {
+    local folder=/var/home/tester/speech heard
+    as_tester mkdir -p "$folder" && as_tester mkfifo "$folder/done" &&
+        curl -fsSL --retry 3 -o "$folder/voice.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav &&
+        as_tester pactl load-module module-null-sink sink_name=voice && as_tester pactl set-default-source voice.monitor || return
+    as_tester env HOME=/var/home/tester sh -c \
+        "exec /usr/libexec/agentd/bin/python3 -m agentd.agent_home listen < $folder/done > $folder/heard 2>&1" &
+    exec 9> "$folder/done"
+    timeout 300 bash -c "until grep -q listening $folder/heard; do sleep 0.5; done" &&
+        as_tester paplay --device=voice "$folder/voice.wav"
+    echo >&9
+    exec 9>&-
+    wait $!
+    heard=$(tail -n 1 "$folder/heard")
+    echo "$heard" | tee "$out/speech.txt"
+    grep -qi "what you can do for your country" <<< "$heard"
+}
+check "what is said is written down" speech
+check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
 ours() {
     as_tester gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
         --method org.kde.PlasmaShell.evaluateScript 'print(panels()[0].widgets().map(w => w.type).join(" "))' > "$out/panel.txt" 2>&1
@@ -367,6 +418,41 @@ sleep 3
 aictl screen shot --output "$out/timeline.jpg" > /dev/null 2>&1
 aictl run "du -sh /var/lib/agentd/history; ls /var/lib/agentd/history/pictures | wc -l; journalctl -u agentd --no-pager | grep -iE 'history|timeline' | tail -20" > "$out/history.txt" 2>&1
 pkill -f zorvak-timeline || true
+
+# Skills and automations.
+skill() {
+    local seen
+    seen=$(aictl skill details file-away | jq -r .seen) && aictl skill install file-away --seen "$seen" &&
+        runuser -u tester -- test -e /var/home/tester/.agents/skills/file-away/SKILL.md
+}
+check "a skill is read and installed" skill
+automation() {
+    runuser -u tester -- mkdir -p /var/home/tester/In &&
+        aictl automation add Bills "file in /var/home/tester/In named *.pdf" --skill file-away \
+            --inputs '{"folder": "/var/home/tester/Filed"}' && sleep 1 &&
+        runuser -u tester -- cp /etc/os-release /var/home/tester/In/bill.pdf &&
+        aictl wait-for file "/var/home/tester/Filed/$(date +%Y-%m)/bill.pdf" --timeout 20 | has true
+}
+check "an automation files a new file away" automation
+# Someone teaches: a mouse and keyboard made with uinput, so all of the way from the kernel to the steps is tried.
+teach() {
+    aictl app open kwrite && aictl wait-for control "New File" --timeout 40 | has true && aictl teach start && sleep 2 &&
+        python3 "$out/hands.py" "$(aictl screen tree --app-name kwrite | sed -n 's/.*"New File" at //p' | head -n 1)" \
+            "$(as_tester WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland kscreen-doctor -j 2> /dev/null | jq -r '.outputs[0] | "\(.size.width / .scale),\(.size.height / .scale)"')" &&
+        aictl teach stop > "$out/taught.txt" && has "Press New File" < "$out/taught.txt" &&
+        jq -e '.steps[] | select(.args.text == "hi")' "$out/taught.txt" &&
+        aictl teach save say-hi "Says hi in the editor"
+}
+check "a shown task becomes steps" teach
+aictl screen shot --output "$out/taught.jpg" > /dev/null 2>&1
+pkill -KILL -u tester -x kwrite
+repeat() { aictl skill run say-hi && aictl screen tree --app-name kwrite | has 'text="hi"'; }
+check "a shown task is repeated" repeat
+pkill -KILL -u tester -x kwrite
+skills_app() { aictl skill suggest tidy-folder && aictl wait-for control "Install" --timeout 40 | has true; }
+check "the Skills app shows what a skill may do" skills_app
+sleep 2
+aictl screen shot --output "$out/skills.jpg" > /dev/null 2>&1
 
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe

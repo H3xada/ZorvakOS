@@ -18,6 +18,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
+| What it does by itself | `skill`, `automation`: keep what was worked out, and do it again at a time or when something happens |
 | Other agents | `team`, `desk`: several agents at once, each on its own hidden desktop |
 | What agents remember | `memory`: read, save, correct and forget [notes that all agents share](#shared-memory) |
 | The person | `person_ask`: a yes or no question, on the desktop and on a paired phone |
@@ -44,8 +45,8 @@ aictl --help
 
 ## Connecting an agent
 
-Install Claude Code, Codex or Gemini CLI, open a terminal and start it as usual. It finds the computer's
-tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
+The easy way is [Agent home](programs.md#agent-home). Or install Claude Code, Codex or Gemini CLI, open a terminal
+and start it as usual. It finds the computer's tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.

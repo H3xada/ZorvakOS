@@ -50,6 +50,7 @@ class UndoStore:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.snapshots = config.home / SNAPSHOT_DIR
         self._lock = threading.RLock()
+        self.by_itself = lambda: False  # whether an automation is at work, set by Base
         self.pinned: set[int] = set()  # still being compared, see history.py
 
     def home_can_snapshot(self) -> bool:
@@ -71,6 +72,7 @@ class UndoStore:
         if "desk" not in record:  # whose work it is, see desks.py
             desk = current_desk()
             record["desk"] = desk.name if desk is not None else ""
+        record.setdefault("by_itself", self.by_itself())
         target = self.dir / str(record["id"]) / "record.json"
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(record))
@@ -175,11 +177,12 @@ class UndoStore:
     def _prune(self) -> None:
         """Each desktop keeps its latest ones, so that a busy agent does not use up those of the others."""
         keep = min(FEWEST, self.config.keep_checkpoints) if self.disk_is_nearly_full() else self.config.keep_checkpoints
-        kept: dict[str, int] = {}
+        # An automation that runs often does not push out what a person may want to undo.
+        kept: dict[tuple, int] = {}
         for number, record in enumerate(self.records()):
-            desk = record.get("desk", "")
-            kept[desk] = kept.get(desk, 0) + 1
-            if (kept[desk] <= keep and number < MOST_KEPT * keep) or record["id"] in self.pinned:
+            whose = record.get("desk", ""), record.get("by_itself", False)
+            kept[whose] = kept.get(whose, 0) + 1
+            if (kept[whose] <= keep and number < MOST_KEPT * keep) or record["id"] in self.pinned:
                 continue
             snapshot = self.snapshots / str(record["id"])
             if snapshot.exists():

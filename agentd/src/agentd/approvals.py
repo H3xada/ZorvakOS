@@ -19,6 +19,7 @@ from .permissions import CONTROL, KINDS, Permissions, plain
 from .processes import Stopped
 
 WAIT = 45  # seconds an agent waits for an answer; Codex gives up on a tool after 60
+PATIENT = 1800  # the same for an automation, which nobody waits for and which cannot come back later
 STAYS = 300  # seconds a question stays open after its agent stopped waiting
 REMEMBERED = 60  # seconds that a no also answers the same question asked again
 HOUR = 3600
@@ -46,10 +47,10 @@ class Approvals:
                     for q in self._questions.values() if not q["answer"]]  # fmt: skip
 
     def ask(self, who: tuple, agent: str, text: str, detail: str, kinds: set[str] = frozenset(), step: object = None,
-            still_there: Callable[[], bool] = lambda: True) -> bool:  # fmt: skip
+            still_there: Callable[[], bool] = lambda: True, wait: float | None = None) -> bool:  # fmt: skip
         """Wait for a yes or no. The same agent with the same step comes back to the same question."""
         step = hashlib.sha256(json.dumps(step or [text, detail], sort_keys=True, default=str).encode()).hexdigest()
-        limit = time.monotonic() + WAIT
+        limit = time.monotonic() + (wait or WAIT)
         with self._lock:
             while True:
                 self._tidy()

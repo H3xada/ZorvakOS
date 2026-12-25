@@ -51,6 +51,7 @@ class News:
         self._read: dict[tuple, int] = {}
         self._lock = threading.Lock()
         self._written = 0
+        self.listeners = []  # called with every event
 
     def file(self, name: str) -> Path:
         """A file for administrators only: a screen can show anything."""
@@ -77,6 +78,8 @@ class News:
                 with open(self._folder / "events.jsonl", "a") as f:
                     f.write(json.dumps(event, ensure_ascii=False) + "\n")
                 self._written += 1
+        for listener in self.listeners:
+            listener(event)
 
     @property
     def last(self) -> int:
@@ -125,6 +128,7 @@ class Watch:
         self._said_working = self._worked = 0.0
         self._ended = False
         self._problem = ""
+        self.taught = None  # called with what the person does while they teach
         self.on_picture = None  # set by the service: takes the number of a step and a picture
 
     def start(self) -> None:
@@ -149,6 +153,10 @@ class Watch:
     def show_terminals(self, windows: list[dict] | None) -> bool:
         """Put what the ZorvakOS terminal shows in the live copy of the screen."""
         return self._tell_watcher({"terminals": windows or []})
+
+    def teach(self, message: dict) -> bool:
+        """Pass on what the person does while they teach. Only the watcher knows what is under the mouse."""
+        return self._tell_watcher({"teach": message})
 
     def take_picture(self, step: int) -> None:
         """Ask for a picture of the screen for the timeline; it comes a moment later, or not at all."""
@@ -198,6 +206,9 @@ class Watch:
                 if "event" in message:
                     text = message.pop("event")
                     self.news.add(text, **message)
+                elif "taught" in message:
+                    if self.taught is not None:
+                        self.taught(message["taught"])
                 elif "screen" in message:
                     self._save_screen(message["screen"])
                 elif "windows_programs" in message:

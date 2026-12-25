@@ -37,16 +37,20 @@ READ_ONLY = {
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
     "permission_show", "approval_list", "phone_show", "memory_find", "model_list",
     "timeline_list", "timeline_show", "timeline_picture", "timeline_preview", "timeline_status",
+    "skill_list", "skill_read", "skill_search", "skill_details", "automation_list", "teach_status",
 }  # fmt: skip
-# These change nothing themselves. The steps of a batch are looked at one by one.
-HARMLESS = READ_ONLY | {"desk_open", "desk_use", "batch", "stop", "wait_for", "person_ask", "screen_focus"}
+# These change nothing themselves. The steps of a batch, a skill and an automation are looked at one by one.
+HARMLESS = READ_ONLY | {"batch", "stop", "wait_for", "person_ask", "screen_focus", "skill_run", "skill_suggest",
+                        "automation_run", "teach_stop", "desk_open", "desk_use"}  # fmt: skip
 
 KIND_OF = {
     "file_delete": {"delete"}, "exe_reset": {"delete"}, "fork_discard": {"delete"},
     "memory_forget": {"delete"}, "memory_forget_all": {"delete"}, "timeline_clear": {"delete"}, "model_remove": {"delete"},
+    "skill_remove": {"delete"}, "automation_remove": {"delete"}, "teach_forget": {"delete"},
+    "automation_add": {"system"}, "automation_switch": {"system"},
     "disk_format": {"delete", "system"}, "user_remove": {"delete", "system"},
     "user_password": {"passwords", "system"}, "user_add": {"system"}, "browser_upload": {"send"},
-    **dict.fromkeys(["app_install", "app_remove", "app_update", "exe_run", "model_install"], {"install"}),
+    **dict.fromkeys(["app_install", "app_remove", "app_update", "exe_run", "model_install", "skill_install"], {"install"}),
     **dict.fromkeys(["package_install", "package_remove", "package_restore"], {"install", "system"}),
     **dict.fromkeys(
         ["boot_arguments", "disk_mount", "disk_unmount", "kernel_module", "kernel_setting_set", "network_firewall",
@@ -203,9 +207,9 @@ def _on_page(action: str, args: dict, page: dict) -> set[str]:
 def _on_screen(action: str, args: dict, screen: str) -> set[str]:
     """What a step with the mouse, the keyboard or a name on the screen does; screen is its text."""
     focused = next((line for line in screen.splitlines() if "focused" in line), "").strip()
-    if action in ("screen_press", "screen_fill"):
+    if action in ("screen_press", "screen_press_with", "screen_fill"):
         name = args.get("name", "")
-        if action == "screen_press":
+        if action != "screen_fill":
             return _named(name)
         found = {"passwords"} if SECRET_FIELDS.search(name) else set()
         return found | ({"payments"} if CARD_FIELDS.search(name) else set())

@@ -35,6 +35,23 @@ agent can work with the computer directly.
 
 It is free and open source, for anyone to use or change.
 
+## Why it was made
+
+Much of what an AI agent reads is not your task but descriptions of its tools. That uses up **tokens**, the pieces
+of text a model reads and writes, which cost time and money. **ZorvakOS was made to solve this problem.** It is mainly
+a project for research and experimenting: what changes when the whole system is built for AI agents?
+
+Anthropic, the company behind Claude, [wrote about the problem](https://www.anthropic.com/engineering/advanced-tool-use):
+
+- 58 tools took about 55,000 tokens before the conversation even started.
+- Letting the agent look up tools only when it needs them used **85% fewer tokens**.
+- Doing many steps in one go used 37% fewer on average, in complex research tasks.
+
+ZorvakOS brings these ideas to a whole computer. An agent starts with a short list of tools and looks up the
+rest, does many steps in one call, and reads the screen as text.
+
+These are Anthropic's numbers, not ours. How many tokens ZorvakOS saves **has not been measured yet**.
+
 ## What it looks like
 
 | Lock screen | Files |
@@ -67,9 +84,14 @@ everything on its disk**.
 
 ## Use an agent
 
-1. Install Claude Code, Codex or Gemini CLI in ZorvakOS.
-2. Open a terminal and start it as usual. It finds the computer's tools by itself.
-3. Ask it for something, such as "install Firefox and open it".
+The first time you sign in to ZorvakOS, **Agent home** opens. Press Meta + A to open it again.
+
+1. Choose who works for you: Claude, with your own account, or a free open model.
+2. Type what you want done, such as "install Firefox and open it", and press **Start**.
+3. Watch the agent work in its own window.
+
+This is new and still being tested. Claude Code, Codex and Gemini CLI also work from a terminal: install one and
+start it as usual, and it finds the computer's tools by itself.
 
 **Without an account:** open **ZorvakOS Agent** from the menu to use an open AI model that runs on your own
 computer, or on a server you choose. Four models did small tasks with files, programs and services in a

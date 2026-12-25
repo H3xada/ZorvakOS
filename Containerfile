@@ -27,7 +27,7 @@ COPY build_files/build-desktop.sh /build-desktop.sh
 COPY desktop /desktop
 RUN /build-desktop.sh
 
-# The Settings, Store and Time machine apps
+# The Settings, Store, Skills and Time machine apps
 FROM quay.io/fedora/fedora:45 AS apps
 RUN packages="cmake gcc-c++ ninja-build qt6-qtdeclarative-devel"; \
     dnf5 install -y $packages || { sleep 30; dnf5 install -y $packages; }
@@ -44,6 +44,7 @@ RUN /build-llama.sh
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
+COPY skills /skills
 COPY agentd /agentd
 COPY --from=windows /look.exe /look.exe
 COPY --from=editor /zorvakagents.so /zorvakagents.so

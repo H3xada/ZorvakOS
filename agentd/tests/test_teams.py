@@ -235,6 +235,19 @@ def test_pictures_for_the_timeline_are_of_the_desktop_of_the_step(on, server, mo
     assert [step for _, step in taken] == [7, 8] and taken[0][0] is not taken[1][0] is server.service.watch
 
 
+def test_news_of_a_hidden_desktop_starts_no_automation(on, call, server, monkeypatch):
+    started = []
+    monkeypatch.setattr(server.service.actions, "_start_run", lambda name, given, asked=False: started.append(name))
+    server.service.actions._automations["x"] = {"on": True, "trigger": {"kind": "event", "words": "came in"}}
+    server.service.actions._news.listeners = [server.service.actions._event_happened]
+    on("a", "desk_list")
+    with desktop.on(server.service.desks.get("a")):
+        server.service.actions._news.add("A letter came in", "notification")
+    assert not started
+    server.service.actions._news.add("A letter came in", "notification")
+    assert started == ["x"]
+
+
 def test_the_owner_stops_one_agent(on, call, home, server):
     for name in ("a", "b"):
         on(name, "job_start", command=f"sleep 1.5; touch {home}/{name}", user=USER)

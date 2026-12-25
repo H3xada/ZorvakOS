@@ -289,6 +289,14 @@ class Writers:
                 self._working.clear()
             return written
 
+    def close(self) -> None:
+        """The kernel gives each user only 128 of these."""
+        with self._reading:
+            if self._fd >= 0:
+                os.close(self._fd)
+            self._fd = -1
+            self._working.clear()
+
     def _mark(self, what: int, events: int, place: Path) -> None:
         self._libc.fanotify_mark(self._fd, what | 0x100, ctypes.c_uint64(events), -100, os.fsencode(place))
 
@@ -300,7 +308,7 @@ class Writers:
 
     def _take(self) -> None:
         with self._reading, contextlib.suppress(BlockingIOError):
-            while True:
+            while self._fd >= 0:
                 self._sort(os.read(self._fd, 1 << 16))
 
     def _sort(self, data: bytes) -> None:

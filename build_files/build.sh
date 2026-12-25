@@ -33,7 +33,7 @@ install -D -m 0755 /ctx/zorvakagents.so /usr/lib64/qt6/plugins/kf6/ktexteditor/z
 for shortcut in /usr/share/{applications,kglobalaccel}/org.kde.konsole.desktop; do
     if [[ -e $shortcut ]]; then sed -i '/^X-KDE-Shortcuts=/d' "$shortcut"; fi
 done
-cp /usr/share/applications/zorvak-terminal.desktop /usr/share/kglobalaccel/
+cp /usr/share/applications/zorvak-{agent-home,terminal}.desktop /usr/share/kglobalaccel/
 kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalApplication zorvak-terminal
 kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalService zorvak-terminal.desktop
 chmod 0755 /usr/bin/zorvak-editor /usr/bin/zorvak-terminal
@@ -71,14 +71,24 @@ set -x
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
 
-# The Settings, Store and Time machine apps, built in the Containerfile. The check starts them
+# The Settings, Store, Skills and Time machine apps and the agent home, built in the Containerfile. The check starts them
 # far enough to see that this system has the libraries they were built with.
 # icoutils takes the icons out of Windows programs.
 packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
 cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
+zorvak-skills --check
 zorvak-timeline --check
+zorvak-agent-home --check
+
+# Skills: libinput tells what the person does while they teach one. The skill store's
+# list is read from the repository; this copy is for computers without internet.
+packages libinput-utils libnotify
+command -v libinput notify-send
+mkdir -p /usr/share/zorvakos
+cp -R /ctx/skills /usr/share/zorvakos/skills
+rm /usr/share/zorvakos/skills/make-list.py
 
 # Runs open AI models, once someone chooses one. No model is built in.
 cp -R /ctx/zorvak-llama /usr/libexec/zorvak-llama
@@ -101,9 +111,11 @@ python3 -m venv --copies --system-site-packages /usr/libexec/agentd-screen
 packages python3.14
 python3.14 -m venv /usr/libexec/agentd-read
 /usr/libexec/agentd-read/bin/pip install --no-cache-dir -c /ctx/constraints.txt \
-    rapidocr onnxruntime opencv-python-headless
+    rapidocr onnxruntime opencv-python-headless pywhispercpp
 /usr/libexec/agentd-read/bin/pip install --no-cache-dir --no-deps /tmp/agentd
 /usr/libexec/agentd-read/bin/python3 -c "from agentd.pixels import Reader; Reader()"
+# Writes down speech for the agent home. Its model is downloaded when someone first speaks.
+/usr/libexec/agentd-read/bin/python3 -c "import agentd.speech"
 install -D -m 0644 /ctx/look.exe /usr/share/zorvakos/look.exe
 
 # Proton runs Windows programs. Built in, the first one does not depend on

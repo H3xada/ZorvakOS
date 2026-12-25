@@ -44,7 +44,8 @@ HARMLESS = {"wait_for", "stop", "resume", "app_open", "app_show", "setting_show"
             "files_open", "files_select", "files_tab", "files_filter", "editor_open", "browser_open", "browser_tab", "shell_close",
             "fork_create", "timeline_settings", "person_ask", "permission_set", "approval_answer", "phone_on",
             "phone_off", "phone_pair", "phone_remove", "memory_switch",
-            "model_start", "model_stop", "desk_open", "desk_use", "desk_close", "team_start"}  # fmt: skip
+            "model_start", "model_stop", "app_bring", "skill_run", "skill_suggest", "automation_run", "task_run",
+            "teach_start", "teach_stop", "desk_open", "desk_use", "desk_close", "team_start"}  # fmt: skip
 PROGRAM = "What the program did then, and anything it sent, can't be taken back from here."
 WEBSITE = "What the website got can't be taken back."
 WHY_NOT = {
@@ -57,8 +58,9 @@ WHY_NOT = {
     "shell_session": "It typed into a program that was running.",
     "timeline_clear": "What was cleared is gone.",
     "fork_discard": "A copy is deleted for good.",
+    "teach": "What was learned was not saved yet, so how it was before is gone.",
 }  # fmt: skip
-SEEN = ("screen_", "browser_", "app_open", "app_show", "exe_run", "files_", "editor_", "setting_show", "background_set")
+SEEN = ("screen_", "browser_", "app_open", "app_bring", "app_show", "exe_run", "files_", "editor_", "setting_show", "background_set")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS steps (
     id INTEGER PRIMARY KEY, started REAL NOT NULL, ended REAL, agent TEXT NOT NULL, owner INTEGER NOT NULL,

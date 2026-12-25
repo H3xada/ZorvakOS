@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, OWNER_ONLY, Actions, all_actions
-from .approvals import Approvals, Refused
+from .approvals import PATIENT, Approvals, Refused
 from .base import ActionError
 from .config import Config
 from .desks import Desks
@@ -31,11 +31,13 @@ from .watch import Watch
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
 CHANGES = ("setting_", "memory_", "model_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume",
-           "permission_", "approval_", "phone_", "timeline_")  # fmt: skip
+           "permission_", "approval_", "phone_", "timeline_", "skill_", "automation_", "teach_")  # fmt: skip
 # An agent could press a button that is meant for the owner. So right after it used the mouse or
 # the keyboard, such a press does not count.
 HANDS_OFF = 1.5
 SHELLS = {"bash", "sh", "zsh", "fish", "dash", "systemd", "init", "sudo", "su"}
+# These are about the desktop of the person, also when an agent on a hidden one asks.
+AT_THE_PERSON = {"teach_status", "teach_stop", "skill_suggest"}
 log = logging.getLogger("agentd")
 
 
@@ -107,7 +109,7 @@ class Service:
             return None
 
     def _run(self, action: str, args: dict, caller: dict) -> dict:
-        with on(self._where(caller)):
+        with on(None if action in AT_THE_PERSON else self._where(caller)):
             return self._run_there(action, args, caller)
 
     def _run_there(self, action: str, args: dict, caller: dict) -> dict:
@@ -214,7 +216,8 @@ class Service:
             # What was allowed must still be what happens: not another button with the same name.
             meant = {k: v for k, v in about.items() if k not in ("screen", "focus", "page")}
             if not self.approvals.ask(_reader(caller), caller["agent"], words(action, args, running=True), shown, kinds,
-                                      [action, args, meant], lambda: Path(f"/proc/{caller['pid']}").exists()):  # fmt: skip
+                                      [action, args, meant], lambda: Path(f"/proc/{caller['pid']}").exists(),
+                                      wait=PATIENT if caller["via"] == "automation" else None):  # fmt: skip
                 raise Refused("The person said no to this step. Do not try to do the same in another way")
             now = self.actions._about(action, args)
             if {k: now.get(k) for k in meant} == meant:
@@ -307,6 +310,7 @@ def main() -> None:
         server.service.watch.start()
         server.service._follow_programs()
         server.service.actions._phones.start()
+        server.service.actions._follow_automations()
         log.info("agentd is ready")
         server.serve_forever()
 

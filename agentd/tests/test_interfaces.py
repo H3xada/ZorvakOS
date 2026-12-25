@@ -1,6 +1,7 @@
 import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -10,7 +11,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from agentd import cli
-from agentd.actions import all_actions
+from agentd.actions import Actions, all_actions
 from agentd.cli import build_parser
 from agentd.mcp_server import CORE, READ_ONLY, build
 
@@ -94,11 +95,11 @@ def test_owner_only_requests_are_not_tools(name, monkeypatch):
 
 
 def test_parts_of_the_actions_do_not_replace_each_other():
-    from agentd.actions import Actions
-
-    seen = {}
-    for part in Actions.__mro__[1:-1]:
-        for name in vars(part):
-            if not name.startswith("__") and part.__name__ != "Base":
-                assert name not in seen, f"{part.__name__} and {seen[name]} both have {name}"
-                seen[name] = part.__name__
+    """They share one self, so the second one would take the first one's place."""
+    owners = {}
+    for part in Actions.__mro__[:-1]:
+        own = {n for n in vars(part) if not n.startswith("__")}
+        own |= set(re.findall(r"self\.(_\w+)(?:: [^=\n]+)? = ", inspect.getsource(part)))
+        for name in own:
+            owners.setdefault(name, []).append(part.__name__)
+    assert {name: parts for name, parts in owners.items() if len(parts) > 1} == {}

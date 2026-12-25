@@ -1,0 +1,18 @@
+inputs:
+  folder: {about: The folder to back up, default: ~/Documents}
+  target: {about: "Where the backups go, best on another drive", default: ~/Backups}
+steps:
+  - action: shell_run
+    args:
+      user: "{{person}}"
+      timeout: 3600
+      command: |
+        set -e
+        [ -d "$folder" ] || { echo "There is no folder $folder" >&2; exit 1; }
+        name=$(basename -- "$folder")
+        mkdir -p -- "$target"
+        cd -- "$target"
+        tar -czf "$name backup.unfinished" -C "$(dirname -- "$folder")" -- "$name"
+        mv -f -- "$name backup.unfinished" "$name backup $date.tar.gz"
+        ls -1r -- "$name backup "????-??-??.tar.gz | tail -n +8 | while IFS= read -r old; do rm -v -- "$old"; done
+        du -h -- "$name backup $date.tar.gz"
