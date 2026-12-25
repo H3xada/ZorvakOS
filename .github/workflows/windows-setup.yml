@@ -3,7 +3,7 @@ name: Windows setup program
 
 on:
   push:
-    branches: [windows-installer]
+    branches: [main, windows-installer]
     paths: ["windows/installer/**", "tests/windows/**", ".github/workflows/windows-setup.yml"]
   workflow_dispatch:
 
@@ -128,3 +128,33 @@ jobs:
           path: output
           if-no-files-found: ignore
           retention-days: 7
+
+  # Only a program that passed everything above gets to people.
+  publish:
+    name: Publish the program
+    if: github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Get the program
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ZorvakOS-Setup
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Installs ZorvakOS from Windows, without a USB drive. **It erases Windows and every file on that disk**, after asking you twice."
+            echo
+            echo "Tested in virtual machines only. Read the [steps](https://github.com/$GH_REPO/blob/main/docs/install.md#from-windows-without-a-usb-drive) first."
+            echo
+            echo "SHA-256 of ZorvakOS-Setup.exe: $(sha256sum ZorvakOS-Setup.exe | cut -d' ' -f1)"
+          } > notes.md
+          # The newest full release, so that releases/latest/download/ZorvakOS-Setup.exe always leads to it.
+          gh release create "windows-setup-$GITHUB_RUN_NUMBER" --latest --target "$GITHUB_SHA" \
+            --title "ZorvakOS Setup for Windows $GITHUB_RUN_NUMBER" --notes-file notes.md ZorvakOS-Setup.exe

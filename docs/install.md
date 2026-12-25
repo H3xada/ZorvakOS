@@ -46,8 +46,26 @@ Bazzite's kernel is signed with.
 
 ## From Windows, without a USB drive
 
-A Windows program that installs ZorvakOS from the computer's own disk is being tested in virtual machines.
-It is not ready to use.
+[ZorvakOS-Setup.exe](https://github.com/H3xada/ZorvakOS/releases/latest/download/ZorvakOS-Setup.exe) puts the
+installer on the computer's own disk and starts it. **At the end, Windows and every file on that disk are gone.**
+It has replaced Windows 11 in virtual machines, but has not been tried on a real computer.
+
+You need 64-bit Windows 10 or 11 that starts with UEFI, 4 GB of memory (8 GB is better), a disk of 50 GB or
+more with about 10 GB free, and a charger. The program checks this and says what is missing.
+
+1. Copy the files you want to keep to another drive or online.
+2. If Windows encrypts your disk, find your [recovery key](https://aka.ms/myrecoverykey) and write it down.
+3. Open the program. It is not signed, so Windows may warn about it: choose **More info**, then **Run anyway**.
+4. If it says that Secure Boot is on, press **Restart into firmware settings**, turn Secure Boot off there (often
+   under Security or Boot), save, and open the program again in Windows.
+5. Choose your graphics, and a name and password for ZorvakOS. The program downloads about 7 GB, and you can
+   keep using the computer meanwhile.
+6. Type `ERASE` and press **Erase and install**. The computer restarts and installs by itself in about 10 to 40
+   minutes.
+
+Until you type `ERASE`, nothing is erased and you can stop at any time. After that the installer checks its files
+once more; if anything is wrong, it goes back to Windows and says why. If the power goes out while it installs, turn
+the computer on again and it continues.
 
 ## From Bazzite
 

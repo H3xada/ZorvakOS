@@ -66,7 +66,7 @@ These are real pictures from test sessions.
 
 | Status | What |
 | --- | --- |
-| ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, the Shadow desktop, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and pressing its button, installing one from the store, the browser, files, terminal, editor, settings and store apps, and news about notifications, crashes and failed services |
+| ✅ **Passed in a virtual machine** | Installing on an empty disk or in place of Windows 11, starting up, the Shadow desktop, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and pressing its button, installing one from the store, the browser, files, terminal, editor, settings and store apps, and news about notifications, crashes and failed services |
 | ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
 This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51691129829) on 25 December
@@ -77,6 +77,9 @@ This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/run
 The newest installers on the [releases page](https://github.com/H3xada/ZorvakOS/releases) install and start in a
 virtual machine. To hear about the next ones, press **Watch** at the top of this page, then **Custom** and
 **Releases**.
+
+On a computer you can erase, a [Windows program](docs/install.md#from-windows-without-a-usb-drive) can replace
+Windows with ZorvakOS, without a USB drive. It has only been tested in virtual machines.
 
 To look around, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
 follow the [install guide](docs/install.md). It also has the steps for a real computer, which **erase
