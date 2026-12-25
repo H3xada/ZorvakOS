@@ -4,7 +4,6 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.std.specs.Lemmas.Claims use only_own
-from Rattle.std.specs.Lemmas.Io use append_assoc
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.System.Linux use Appends
 use Rattle.zorvak_stop.crate.needs as needs
@@ -12,7 +11,7 @@ from Rattle.zorvak_stop.specs use Allowed, IsAllowed
 from RattleDenotation.Platform use SystemRequest
 from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ, ◌≤ℤ◌
 from RattleStatements.Proofs.OwnCalls use own_steps
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
