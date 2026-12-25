@@ -43,8 +43,8 @@ aictl --help
 
 ## Connecting an agent
 
-Install Claude Code, Codex or Gemini CLI, open a terminal and start it as usual. It finds the computer's
-tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
+The easy way is [Agent home](programs.md#agent-home). Or install Claude Code, Codex or Gemini CLI, open a terminal
+and start it as usual. It finds the computer's tools by itself and runs under the stop button. Any other agent can use the MCP server `agentd-mcp`, which
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.

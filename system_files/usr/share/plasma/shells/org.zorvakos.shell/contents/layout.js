@@ -1,6 +1,6 @@
 // What a new account sees. People can change all of it afterwards.
 
-const pinned = ["zorvak-files", "zorvak-browser", "zorvak-terminal", "zorvak-editor", "zorvak-store", "steam", "zorvak-settings"];
+const pinned = ["zorvak-agent-home", "zorvak-files", "zorvak-browser", "zorvak-terminal", "zorvak-editor", "zorvak-store", "steam", "zorvak-settings"];
 const instead = {
     "zorvak-files": "org.kde.dolphin",
     "zorvak-terminal": "org.kde.konsole",

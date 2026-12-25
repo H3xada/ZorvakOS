@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Agent home
+GenericName=AI Agent
+Comment=Say what you want done, and an AI agent does it
+Exec=/usr/bin/zorvak-agent-home
+Icon=zorvak-agent-home
+StartupWMClass=zorvak-agent-home
+Categories=System;
+Keywords=ai;agent;claude;assistant;chat;model;ask;speak;voice;
+X-KDE-Shortcuts=Meta+A

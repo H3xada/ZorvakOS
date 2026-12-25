@@ -17,6 +17,21 @@ colours are ours (`system_files/usr/share`, `desktop`).
   agents can do it with `background_set`.
 - **Made for weak computers.** Nothing is see-through or blurred.
 
+## Agent home
+
+The place to say what you want done (Meta+A). It opens by itself once, at the first sign-in.
+
+- **Claude** runs as [Claude Code](https://code.claude.com/docs), exactly as Anthropic publishes it. Agent home
+  runs Anthropic's installer when you ask for it, and Claude Code signs you in by itself, in the terminal and the
+  browser. ZorvakOS never sees your password or the sign-in; it only asks Claude Code whether you are signed in.
+  Claude Code needs a paid Claude plan or a Claude Console account.
+- **An open model** runs on this computer, or on a server of your own.
+- **The agent works in a terminal you can see**, under the stop button, and asks what it would ask anyway.
+- **Speaking.** [Whisper](https://github.com/ggml-org/whisper.cpp) writes down what you say, on this computer, in
+  the text box, where you can still change it. The first time, it downloads a model of 60 MB.
+
+The choice is kept in `~/.config/zorvakos/agent-choice.json`. ZorvakOS is not made or endorsed by Anthropic.
+
 ## Browser
 
 A browser made for agents and people at once. It is Chromium, so websites and extensions work as usual,

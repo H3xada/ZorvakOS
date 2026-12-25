@@ -67,9 +67,14 @@ everything on its disk**.
 
 ## Use an agent
 
-1. Install Claude Code, Codex or Gemini CLI in ZorvakOS.
-2. Open a terminal and start it as usual. It finds the computer's tools by itself.
-3. Ask it for something, such as "install Firefox and open it".
+The first time you sign in to ZorvakOS, **Agent home** opens. Press Meta + A to open it again.
+
+1. Choose who works for you: Claude, with your own account, or a free open model.
+2. Type what you want done, such as "install Firefox and open it", and press **Start**.
+3. Watch the agent work in its own window.
+
+This is new and still being tested. Claude Code, Codex and Gemini CLI also work from a terminal: install one and
+start it as usual, and it finds the computer's tools by itself.
 
 **Without an account:** open **ZorvakOS Agent** from the menu to use an open AI model that runs on your own
 computer, or on a server you choose. Four models did small tasks with files, programs and services in a
