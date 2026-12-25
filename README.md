@@ -52,9 +52,8 @@ These are real pictures from test sessions.
 | ✅ **Passed in a virtual machine** | Installing on an empty disk, starting up, the Shadow desktop, agent control of the system, reading and pressing buttons, typing, stop and undo, opening a Windows program and pressing its button, installing one from the store, the browser, files, terminal, editor, settings and store apps, and news about notifications, crashes and failed services |
 | ❔ **Not tested yet** | Real computers and joining Wi-Fi |
 
-This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51675240893) on 24 December
-2026: 55 of 56 checks passed. The one that failed, about stopping an agent while only its own terminal is open,
-is being looked at. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
+This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51691129829) on 25 December
+2026: all 56 checks passed. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 
