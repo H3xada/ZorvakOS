@@ -193,7 +193,17 @@ class MemoryActions(Base):
     def _memory_put_back(self, person: int, change: int) -> None:
         with self._memory_lock:
             memory = self._memory_read(person)
-            for number, before in memory["before"].pop(str(change), {}).items():
+            if str(change) not in memory["before"]:
+                raise ActionError("What the note said before is no longer kept")
+            now = {str(n["number"]): n for n in memory["notes"]}
+            earlier = memory["before"].pop(str(change))
+            # Taking something back can be taken back too.
+            if str(self._id) not in memory["before"]:
+                self._reversible("bring the memory back to how it was", "_memory_put_back", person=person, change=self._id)
+            mine = memory["before"].setdefault(str(self._id), {})
+            for number in earlier:
+                mine.setdefault(number, now.get(number))
+            for number, before in earlier.items():
                 memory["notes"] = [n for n in memory["notes"] if n["number"] != int(number)]
                 if before:
                     memory["notes"].append(before)

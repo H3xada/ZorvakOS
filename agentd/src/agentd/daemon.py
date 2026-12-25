@@ -18,7 +18,8 @@ from pathlib import Path
 from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, OWNER_ONLY, Actions, all_actions
 from .approvals import Approvals, Refused
 from .config import Config
-from .feed import HANDS, Feed, words
+from .feed import HANDS, OWNER, Feed, words
+from .hiding import hide, redact
 from .journal import Journal
 from .permissions import detail
 from .processes import Processes, Stopped
@@ -27,7 +28,7 @@ from .watch import Watch
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
 CHANGES = ("setting_", "memory_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume",
-           "permission_", "approval_", "phone_")  # fmt: skip
+           "permission_", "approval_", "phone_", "timeline_")  # fmt: skip
 # An agent could press a button that is meant for the owner. So right after it used the mouse or
 # the keyboard, such a press does not count.
 HANDS_OFF = 1.5
@@ -45,10 +46,14 @@ class Service:
         self.actions._news = self.watch.news
         self.actions._watch = self.watch
         self.actions._run_step = self._run
+        self.history = self.actions._history
+        self.history._ask_picture = self.watch.take_picture
+        self.watch.on_picture = self.history.picture
         self.approvals = Approvals(lambda: self.processes.stopped, self.watch.news.add, lambda: self.feed.touch())
         self.actions._approvals = self.approvals
         self.actions._who = _reader
-        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records, self.approvals.open)
+        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records, self.approvals.open,
+                         self.history.knows)
         self._hands, self._hands_used = 0, float("-inf")  # steps of agents with mouse or keyboard now, and the last one
         self._counting = threading.Lock()
         self._agents: set[int] = set()  # programs that started an MCP server, so what they start is theirs
@@ -75,8 +80,11 @@ class Service:
 
     def _run(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
-        self.journal.write(action_id, "start", action=action, args=args, **caller)
-        self.feed.started(action_id, action, args, caller["agent"])
+        shown = hide(action, args)
+        self.journal.write(action_id, "start", action=action, args=shown, **caller)
+        self.feed.started(action_id, action, shown, caller["agent"])
+        owner = caller["agent"] == OWNER and caller["via"] in ("cli", "app", "phone") and not self.processes.contains(caller["pid"])
+        self.history.started(action_id, action, shown, caller["agent"], owner)
         try:
             self._check(action, args, caller["via"], caller["pid"])
             self.actions._current.id, self.actions._current.caller = action_id, caller
@@ -87,11 +95,13 @@ class Service:
                 result = getattr(self.actions, action)(**args)
         except Exception as error:
             message = str(error) or type(error).__name__
-            self.journal.write(action_id, "failed", error=message)
+            self.journal.write(action_id, "failed", error=redact(message))
+            self.history.ended(action_id, message)
             self.feed.ended(action_id, message)
             log.info("%s %s failed: %s", action_id, action, message)
             return {"ok": False, "id": action_id, "error": message}
         self.journal.write(action_id, "done")
+        self.history.ended(action_id)
         self.feed.ended(action_id)
         if action not in APP_LOOKS and action.startswith(CHANGES):
             self._changed.write_text(str(action_id))
@@ -238,6 +248,11 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         if os.getuid() == 0:
             os.chown(config.socket, 0, grp.getgrnam(config.socket_group).gr_gid)
             os.chmod(config.socket, 0o660)
+
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.service.history.close()
 
 
 def main() -> None:

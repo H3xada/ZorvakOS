@@ -64,6 +64,8 @@ WORDS = {
     "system_power": ("Turning off or restarting", "Turned off or restarted", ""),
     "person_ask": ("Asking you:", "Asked you:", "question"),
     "undo": ("Undoing", "Undid the latest change", ""),
+    "timeline_go_back": ("Going back to before step", "Went back to before step", "step"),
+    "timeline_clear": ("Clearing the timeline", "Cleared the timeline", ""),
 }  # fmt: skip
 HANDS = {f"screen_{name}" for name in ("press", "fill", "click", "drag", "scroll", "type", "key")}
 PATHS = {"path", "source"}
@@ -105,10 +107,11 @@ def agent_name(agent: str) -> str:
 
 
 class Feed:
-    def __init__(self, stopped, undoable, asking):
+    def __init__(self, stopped, undoable, asking, exact):
         self._asking = asking  # lists the questions that wait for the person
         self._stopped = stopped  # says whether agents are stopped
         self._undoable = undoable  # lists what can be undone, newest first
+        self._exact = exact  # says whether undoing a step touches only what that step changed
         self._steps: dict[int, dict] = {}
         self._next_undo: dict | None = None
         self._changed = threading.Condition()
@@ -156,8 +159,10 @@ class Feed:
             "working": [] if stopped else sorted(working),
             "steps": steps[::-1],
             "asking": self._asking(),
-            # A checkpoint puts back everything in the home folders and /etc, which deserves a question first.
-            "undo": undo and {"id": undo["id"], "label": undo["label"], "whole": undo["kind"] == "checkpoint"},
+            # A checkpoint the history does not know puts back everything in the home folders and /etc,
+            # which deserves a question first.
+            "undo": undo and {"id": undo["id"], "label": undo["label"],
+                              "whole": undo["kind"] == "checkpoint" and not self._exact(undo["id"])},  # fmt: skip
         }
 
     def follow(self):

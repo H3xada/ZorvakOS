@@ -85,7 +85,7 @@ jobs:
         if: always() && github.ref_name != 'main'
         run: |
           sudo apt-get install -y imagemagick > /dev/null
-          for name in sign-in desktop working question background lock; do
+          for name in sign-in desktop working question background lock timeline remembered; do
             file=$(find boot-output -name "$name.*g" -print -quit)
             [[ $file ]] || continue
             echo "::group::picture $name"

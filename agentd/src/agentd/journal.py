@@ -6,8 +6,9 @@ import threading
 import time
 from pathlib import Path
 
+from .hiding import SECRET_KEYS
+
 MAX_VALUE = 500
-SECRET_KEYS = {"password", "stdin"}
 
 
 def _shorten(value):

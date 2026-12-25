@@ -46,6 +46,11 @@ Like the browser's, its control channel is a socket that only your own account a
 plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
 update of Dolphin that does not fit stops the build instead of reaching anyone.
 
+## Time machine
+
+Everything agents did, step by step, with the files they changed and the screen as it was. Replay it, go back to
+any point, or take back one step. Your own later work stays. [How it works](safety.md#the-time-machine).
+
 ## Settings and Store
 
 Two apps for people, on top of the same actions agents use. So both can always do the same, and what an

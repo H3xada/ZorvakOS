@@ -16,6 +16,7 @@ from pathlib import Path
 from .config import Config
 
 SNAPSHOT_DIR = ".agentd-snapshots"
+FEWEST = 3  # restore points that stay when the disk is nearly full
 BTRFS_SUBVOLUME_INODE = 256
 
 
@@ -47,6 +48,7 @@ class UndoStore:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.snapshots = config.home / SNAPSHOT_DIR
         self._lock = threading.RLock()
+        self.pinned: set[int] = set()  # still being compared, see history.py
 
     def home_can_snapshot(self) -> bool:
         if not self.config.home.is_dir() or not shutil.which("btrfs"):
@@ -57,6 +59,11 @@ class UndoStore:
             ["stat", "-f", "-c", "%T", str(self.config.home)], capture_output=True, text=True
         )
         return result.stdout.strip() == "btrfs"
+
+    def disk_is_nearly_full(self) -> bool:
+        """A snapshot holds on to everything that is deleted after it."""
+        disk = shutil.disk_usage(self.dir)
+        return disk.free < min(5 << 30, disk.total // 20)
 
     def _save(self, record: dict) -> None:
         target = self.dir / str(record["id"]) / "record.json"
@@ -157,7 +164,10 @@ class UndoStore:
         _run(*command, f"{source}/", f"{target}/")
 
     def _prune(self) -> None:
-        for record in self.records()[self.config.keep_checkpoints :]:
+        keep = min(FEWEST, self.config.keep_checkpoints) if self.disk_is_nearly_full() else self.config.keep_checkpoints
+        for record in self.records()[keep:]:
+            if record["id"] in self.pinned:
+                continue
             snapshot = self.snapshots / str(record["id"])
             if snapshot.exists():
                 _run("btrfs", "subvolume", "delete", str(snapshot))

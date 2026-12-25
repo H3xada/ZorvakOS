@@ -82,6 +82,11 @@ ColumnLayout {
         font.weight: Font.DemiBold
         Accessible.role: Accessible.Heading
     }
+    Press {
+        Layout.bottomMargin: 12
+        text: qsTr("Open the time machine")
+        onClicked: Agentd.open("/usr/share/applications/zorvak-timeline.desktop")
+    }
     Repeater {
         model: agents.steps
 

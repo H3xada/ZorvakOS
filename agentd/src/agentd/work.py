@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 from .base import ActionError, Base, system
+from .hiding import redact
 from .processes import Stopped
 from .shell_session import ShellSession
 
@@ -212,6 +213,7 @@ class WorkActions(Base):
     def job_start(self, command: str, user: str = "root", cwd: str = "") -> dict:
         """Start a long command in the background and go on with other work. Creates a restore point first."""
         self._checkpoint(command)
+        self._history.goes_on(self._id)
         folder = self._config.state / "jobs"
         folder.mkdir(exist_ok=True, mode=0o700)
         file = folder / f"{self._id}.log"
@@ -225,7 +227,9 @@ class WorkActions(Base):
         return {"job": self._id, "pid": process.pid}
 
     def _tell_end(self, job: int, command: str, process: subprocess.Popen) -> None:
-        self._news.add(f"Job {job} ended with exit code {process.wait()}: {command[:100]}", "job")
+        code = process.wait()
+        self._history.finished(job)
+        self._news.add(f"Job {job} ended with exit code {code}: {redact(command)[:100]}", "job")
 
     def _job(self, job: int) -> dict:
         if job not in self._jobs:

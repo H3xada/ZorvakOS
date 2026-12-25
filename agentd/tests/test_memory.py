@@ -140,3 +140,22 @@ def test_notes_have_limits(call):
             call("memory_save", text=text)
     with pytest.raises(AgentdError, match="no note 7"):
         call("memory_change", number=7, text="a")
+
+
+def test_the_time_machine_takes_a_note_back_and_forward_again(call):
+    call("memory_save", text="Likes tea")
+    call("memory_change", number=1, text="Likes coffee")
+    step = call("timeline_list")["steps"][0]["step"]
+    back = call("timeline_go_back", step=step)["step"]
+    assert texts(call("memory_find")) == ["Likes tea"]
+    call("timeline_go_back", step=back)
+    assert texts(call("memory_find")) == ["Likes coffee"]
+
+
+def test_the_time_machine_never_brings_back_what_the_person_deleted(call, person):
+    call("memory_save", text="Likes tea")
+    call("memory_change", number=1, text="Likes coffee")
+    step = call("timeline_list")["steps"][0]["step"]
+    person("memory_forget", number=1)
+    assert "no longer kept" in " ".join(call("timeline_go_back", step=step)["problems"])
+    assert texts(call("memory_find")) == []

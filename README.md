@@ -89,6 +89,7 @@ Other agents can connect through MCP, a common way to give agents tools. See
 | Stop all agents | Press **Meta + Shift + Escape** (Meta is the Windows key), or run `aictl stop` |
 | Let them work again | `aictl resume` |
 | Undo the latest action | `aictl undo` |
+| Replay what they did and go back to any point | Open **Time machine**, or run `aictl timeline list` |
 | See everything they did | `aictl log` |
 
 > [!IMPORTANT]
