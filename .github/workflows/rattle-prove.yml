@@ -52,6 +52,7 @@ jobs:
           sha256sum /home/runner/compiler/rattle
 
       - name: Get the proofs so far
+        id: proofs
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/bazel-disk
@@ -86,8 +87,9 @@ jobs:
           cp -L bazel-bin/zorvak_stop/zorvak_stop /tmp/out/
           ls -l bazel-bin/zorvak_stop /tmp/out
 
-      - name: Keep the proofs so far
-        if: ${{ !cancelled() }}
+      - name: Keep the library's proofs
+        # They are most of the work, and don't change with ours.
+        if: ${{ !cancelled() && steps.proofs.outputs.cache-matched-key == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/bazel-disk

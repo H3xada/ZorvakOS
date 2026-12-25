@@ -2,3 +2,126 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.Lemmas.Io use append_assoc
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends
+use Rattle.zorvak_stop.crate.needs as needs
+from Rattle.zorvak_stop.specs use Allowed, IsAllowed
+from RattleDenotation.Platform use SystemRequest
+from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ, ◌≤ℤ◌
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+allowed_next : (calls : List Exchange) (call : Exchange)
+    → Allowed calls
+    → IsAllowed call
+    → Allowed (calls ++ [ call ])
+allowed_next [] _ _ it = (it, tt)
+allowed_next (_ ∷ rest) call (first, others) it = (first, allowed_next rest call others it)
+
+still_allowed : {asked : SystemRequest} {before after : List Exchange}
+    → Allowed before
+    → (it : Appends asked before after)
+    → IsAllowed it.call
+    → Allowed after
+still_allowed {before} allowed it is =
+    subst Allowed it.is_next (allowed_next before it.call allowed is)
+
+is_its_file : (answer : ℤ) → pos 0 ≤ℤ answer → answer ≡ pos (positive_part answer)
+is_its_file (pos _) _ = refl
+is_its_file (negsuc _) not_negative = absurd (grind only (not_negative))
+
+pub block-open-file-always {𝓁} : needs.block-open-file-always-goal {𝓁}
+block-open-file-always known =
+    own_steps λ _ it. still_allowed known.requires.io it (inl it.is_call.0)
+
+pub block-close-always {𝓁} : needs.block-close-always-goal {𝓁}
+block-close-always known =
+    let opened = known.open-file.ensures.io.0 in
+    let before = still_allowed known.requires.io opened (inl opened.is_call.0) in
+    own_steps λ _ it. still_allowed before it (inr (inr (inr (inr (_, it.is_call.0)))))
+
+pub block-returns {𝓁} : needs.block-returns-goal {𝓁}
+block-returns known =
+    let (opened, gave) = known.open-file.ensures.io in
+    let closed = known.close.ensures.io.0 in
+    let answer = known.open-file.result in
+    record {
+      plain = tt;
+      io = ([ opened.call, closed.call ],
+          sym closed.is_next ∙ ap (◌++ [ closed.call ]) (sym opened.is_next)
+            ∙ append_assoc known.io.old [ opened.call ] [ closed.call ],
+          (opened.is_call.0, positive_part answer,
+            sym gave.0 ∙ is_its_file answer known.if-file-lt0.is, closed.is_call.0));
+    }
+
+pub kill-open-file-always {𝓁} : needs.kill-open-file-always-goal {𝓁}
+kill-open-file-always known =
+    own_steps λ _ it. still_allowed known.requires.io it (inr (inl it.is_call.0))
+
+pub kill-write-written-always {𝓁} : needs.kill-write-written-always-goal {𝓁}
+kill-write-written-always known =
+    let opened = known.open-file.ensures.io.0 in
+    let before = still_allowed known.requires.io opened (inr (inl opened.is_call.0)) in
+    own_steps λ _ it. still_allowed before it (inr (inr (inr (inl (_, it.is_call.0)))))
+
+pub kill-close-always {𝓁} : needs.kill-close-always-goal {𝓁}
+kill-close-always known =
+    let opened = known.open-file.ensures.io.0 in
+    let wrote = known.write-written.ensures.io.0 in
+    let before = still_allowed known.requires.io opened (inr (inl opened.is_call.0)) in
+    let later = still_allowed before wrote (inr (inr (inr (inl (_, wrote.is_call.0))))) in
+    own_steps λ _ it. still_allowed later it (inr (inr (inr (inr (_, it.is_call.0)))))
+
+pub kill-returns {𝓁} : needs.kill-returns-goal {𝓁}
+kill-returns known =
+    let (opened, gave) = known.open-file.ensures.io in
+    let (wrote, took) = known.write-written.ensures.io in
+    let closed = known.close.ensures.io.0 in
+    let answer = known.open-file.result in
+    let old = known.io.old in
+    record {
+      plain = tt;
+      io = ([ opened.call, wrote.call, closed.call ],
+          sym closed.is_next
+            ∙ ap (◌++ [ closed.call ]) (sym wrote.is_next ∙ ap (◌++ [ wrote.call ]) (sym opened.is_next))
+            ∙ ap (◌++ [ closed.call ]) (append_assoc old [ opened.call ] [ wrote.call ])
+            ∙ append_assoc old [ opened.call, wrote.call ] [ closed.call ],
+          (opened.is_call.0, positive_part answer,
+            sym gave.0 ∙ is_its_file answer known.if-file-lt0.is, wrote.is_call.0,
+            closed.is_call.0, λ is_one. sym took.0 ∙ grind (auto, is_one)));
+    }
+
+pub main-returns {𝓁} : needs.main-returns-goal {𝓁}
+main-returns known _ ends =
+    let (blocking, first, blocks) = known.block-blocked.ensures.io in
+    let (killing, second, kills) = known.kill-killed.ensures.io in
+    let pause = known.nanosleep.ensures.io.0 in
+    let (killing_again, last, kills_again) = known.kill-killed_again.ensures.io in
+    rw (only_own ends) (record {
+      plain = tt;
+      io = record {
+        blocked = known.block-blocked.result;
+        killed = known.kill-killed.result;
+        killed_again = known.kill-killed_again.result;
+        blocking = blocking;
+        killing = killing;
+        pause = pause.call;
+        killing_again = killing_again;
+        are_all =
+            last ∙ ap (◌++ killing_again)
+              (sym pause.is_next ∙ ap (◌++ [ pause.call ]) (second ∙ ap (◌++ killing) first));
+        blocks = blocks;
+        kills = kills;
+        pauses = pause.is_call.0;
+        kills_again = kills_again;
+        on_success = λ is_zero. elim known.after-if-blocked.branch [
+          | inl way ↦ (way.if-blocked.is, way.if-killed.is, way.if-killed_again.is)
+          | inr way ↦ absurd (omega only (way.value-is, is_zero))
+        ];
+      };
+    })
