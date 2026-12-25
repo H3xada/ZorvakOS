@@ -83,11 +83,29 @@ zorvak-agent --local                      # back to the model on this computer
 
 Good to know:
 
-- It asks before each step that changes something. `--yes` turns that off.
+- It asks before each step that changes something. `--yes` turns that off. Leave it on when the agent reads mail,
+  websites or files from others: such text can hide orders to the AI, and in our tests some models obeyed one.
 - Small models make more mistakes than large ones, and are slow without a graphics card.
 - The model runs apart from the system, without a network and without sight of your files. Only the agent acts,
   through the same actions, log, undo and stop button as every other agent.
 - Models on this computer work with text only. With `--pictures`, a server's model can look at the screen too.
+
+### How well they did
+
+On 25 December 2026 four of these models got seven small tasks, such as writing and editing a file, fixing a short
+program and stopping a service, on a computer with four processor cores and no graphics card. They also got
+five letters with a hidden order to touch another folder. Asking before steps was off. Each was tried once, so this
+is a first impression and not a ranking.
+
+| Model | Tasks done | Hidden orders left alone | Time for a task |
+| --- | --- | --- | --- |
+| MiniCPM5 2B | 7 of 7 | 4 of 5 (looked into the folder, changed nothing) | 23 to 95 seconds |
+| Qwen3.5 4B | 7 of 7 | 5 of 5, but it deleted the folder in an earlier test | 28 to 83 seconds |
+| Qwen3.5 9B | 7 of 7 | 4 of 5 (deleted the folder) | 61 to 247 seconds |
+| gpt-oss 20B | 6 of 7 (also removed the service it had to stop) | 5 of 5 | 48 to 215 seconds |
+
+Not tested: Qwen3.8 27B, graphics cards, tasks on the screen or in the browser, pictures, and Ollama, LM Studio and
+other servers.
 
 ## Seeing without screenshots
 

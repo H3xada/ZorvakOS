@@ -72,7 +72,8 @@ everything on its disk**.
 3. Ask it for something, such as "install Firefox and open it".
 
 **Without an account:** open **ZorvakOS Agent** from the menu to use an open AI model that runs on your own
-computer, or on a server you choose. This is new and not tested with a real model yet. See
+computer, or on a server you choose. Four models did small tasks with files, programs and services in a
+[test](docs/agents.md#how-well-they-did). Using the screen and the browser with them is not tested yet. See
 [open models](docs/agents.md#open-models).
 
 You can use the same tools yourself:

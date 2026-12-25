@@ -12,6 +12,8 @@
 
 - An agent has root. One that sets out to can switch off the stop button, the log and the restore
   points. In a virtual machine, take a snapshot from outside; that one is out of its reach.
+- An AI agent can be misled. A letter, file or website can hide orders to it, and small models in particular may
+  obey them. Let it ask before changes when it reads things from others.
 - Undoing a command or a Windows program puts home folders and `/etc` back to how they were before it.
   Your own changes there since then go too. A restore point is made first, so you can go forward again.
 - Undoing the removal of an AI model downloads it again.
