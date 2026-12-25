@@ -124,6 +124,7 @@ as_tester() {
 home_opens() { aictl wait-for control "$1" --app-name zorvak-agent-home --timeout 40 | has true; }
 check "the agent home opens at the first sign-in" home_opens "Install and sign in"
 aictl screen shot --output "$out/agent-home.jpg" > /dev/null 2>&1
+aictl screen tree --app-name plasmashell > "$out/bar.txt" 2>&1
 home_closes() { aictl screen press "Not now" --app-name zorvak-agent-home; sleep 2; ! pgrep -u tester -f '^/usr/bin/zorvak-agent-home'; }
 check "the agent home closes" home_closes
 check "the agent home does not open by itself again" as_tester timeout 10 zorvak-agent-home --first-time
@@ -140,6 +141,7 @@ chmod 0755 "$stand_in"
 home_starts() {
     aictl app open zorvak-agent-home && home_opens "Use Claude" && aictl screen press "Use Claude" --app-name zorvak-agent-home &&
         aictl screen fill "What do you want done?" "Make a folder" --app-name zorvak-agent-home &&
+        aictl screen shot --output "$out/agent-home-task.jpg" > /dev/null 2>&1 &&
         aictl screen press Start --app-name zorvak-agent-home
     aictl wait-for file /var/home/tester/agent-task --timeout 30 | has true || return
     [[ $(< /var/home/tester/agent-task) == $'claude\nMake a folder' ]]
@@ -150,7 +152,6 @@ aictl screen shot --output "$out/agent-started.jpg" > /dev/null 2>&1
 home_stops() { aictl stop && sleep 1 && ! pgrep -u tester -f "$stand_in" && aictl resume; }
 check "stop ends an agent that the agent home started" home_stops
 rm "$stand_in"
-pkill -u tester -x kitty
 # A recording takes the place of a voice, and goes in through a microphone that is none.
 speech() {
     local folder=/var/home/tester/speech heard

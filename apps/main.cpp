@@ -62,6 +62,9 @@ int main(int argc, char *argv[])
     const QString &name = started.name;
     if (argc > 1 && qstrcmp(argv[1], "--check") == 0)
         return 0; // everything it is linked to was found
+    const bool byItself = argc > 1 && qstrcmp(argv[1], "--first-time") == 0;
+    if (name == QLatin1String("zorvak-agent-home") && wasOpenBefore(name) && byItself)
+        return 0; // before anything is loaded, because this runs at every sign-in
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(name);
@@ -70,9 +73,6 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon::fromTheme(name));
 
     QString page = app.arguments().value(1);
-    const bool byItself = page == QLatin1String("--first-time");
-    if (name == QLatin1String("zorvak-agent-home") && wasOpenBefore(name) && byItself)
-        return 0;
     if (byItself)
         page.clear();
     const QString socket = qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath()) + '/' + name + QStringLiteral(".sock");

@@ -26,5 +26,9 @@ color() { # KITTY_NAME GROUP KEY
     color active_tab_foreground Colors:Button ForegroundNormal
 } > "$XDG_RUNTIME_DIR/zorvak-terminal.conf"
 
-exec kitty --single-instance --instance-group=zorvak --class=zorvak-terminal \
-    --listen-on="unix:$XDG_RUNTIME_DIR/zorvak-terminal.sock" "$@"
+# A terminal that was killed whole, as the stop button does, leaves its socket
+# behind, and kitty can't open one that is already there.
+socket=$XDG_RUNTIME_DIR/zorvak-terminal.sock
+[ -S "$socket" ] && ! grep -qF "$socket" /proc/net/unix && rm -f "$socket"
+
+exec kitty --single-instance --instance-group=zorvak --class=zorvak-terminal --listen-on="unix:$socket" "$@"
