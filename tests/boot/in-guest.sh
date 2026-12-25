@@ -257,7 +257,7 @@ check "an automation files a new file away" automation
 teach() {
     aictl app open kwrite && aictl wait-for control "New File" --timeout 40 | has true && aictl teach start && sleep 2 &&
         python3 "$out/hands.py" "$(aictl screen tree --app-name kwrite | sed -n 's/.*"New File" at //p' | head -n 1)" \
-            "$(as_tester kscreen-doctor -j | jq -r '.outputs[0] | "\(.size.width / .scale),\(.size.height / .scale)"')" &&
+            "$(as_tester WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland kscreen-doctor -j 2> /dev/null | jq -r '.outputs[0] | "\(.size.width / .scale),\(.size.height / .scale)"')" &&
         aictl teach stop > "$out/taught.txt" && has "Press New File" < "$out/taught.txt" &&
         jq -e '.steps[] | select(.args.text == "hi")' "$out/taught.txt" &&
         aictl teach save say-hi "Says hi in the editor"
