@@ -150,5 +150,9 @@ sed -i \
     -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="zorvakos"|' \
     /usr/lib/os-release
 grep -q '^NAME="ZorvakOS"' /usr/lib/os-release
+# The computer's own start menu shows this name.
+release=$(readlink -f /etc/system-release)
+sed -i 's|^.* release |ZorvakOS release |' "$release"
+grep '^ZorvakOS release ' /etc/system-release
 
 rm -rf /tmp/agentd
