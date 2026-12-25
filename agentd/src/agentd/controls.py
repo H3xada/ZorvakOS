@@ -29,6 +29,7 @@ PRESS = ("press", "click", "toggle", "activate", "dodefault", "jump", "open", "s
 MAX_TEXT = 200
 MAX_DEPTH = 40
 MAX_CHANGES = 60
+LATE = 0.7  # seconds for one answer, from which a program counts as busy; less than ANSWER in screen_watcher.py
 SETTLE = 0.3  # seconds without a change that count as finished
 SETTLE_LIMIT = 3
 # Text read from pixels takes a moment longer to follow.
@@ -90,9 +91,21 @@ def _read(element, depth: int, offset: tuple[int, int] | None) -> Control:
     return control
 
 
-def _walk(element, depth: int, offset, hidden: bool, found: list[Control]) -> None:
+class Late(Exception):
+    """A program is too busy to answer."""
+
+
+def _in_time(began: float) -> None:
+    if time.monotonic() - began > LATE:
+        raise Late
+
+
+def _walk(element, depth: int, offset, hidden: bool, found: list[Control], patient: bool = True) -> None:
+    began = time.monotonic()
     try:
         control = _read(element, depth, offset)
+        if not patient:
+            _in_time(began)
         if not hidden and "showing" not in control.states:
             return
         found.append(control)
@@ -100,7 +113,7 @@ def _walk(element, depth: int, offset, hidden: bool, found: list[Control]) -> No
             for index in range(element.get_child_count()):
                 child = element.get_child_at_index(index)
                 if child is not None:
-                    _walk(child, depth + 1, offset, hidden, found)
+                    _walk(child, depth + 1, offset, hidden, found, patient)
     except gi.repository.GLib.Error:
         pass  # it closed while being read
 
@@ -144,25 +157,39 @@ def read(app_name: str = "", hidden: bool = False) -> dict[str, list[Control]]:
     return {**describing(app_name, hidden, *_kwin_windows()), **_others(app_name)}
 
 
-def describing(app_name: str, hidden: bool, windows: list[dict], error: str = "") -> dict[str, list[Control]]:
-    """The controls of the programs that describe them."""
+def describing(app_name: str, hidden: bool, windows: list[dict], error: str = "",
+               busy: set[int] | None = None) -> dict[str, list[Control]]:  # fmt: skip
+    """The controls of the programs that describe them.
+
+    A program that is busy answers nothing, and each question to it waits in vain.
+    With a set for busy, such a program is left out and its process put in there.
+    """
     desktop = Atspi.get_desktop(0)
     programs: dict[str, list[Control]] = {}
     for index in range(desktop.get_child_count()):
         program = desktop.get_child_at_index(index)
+        began = time.monotonic()
         name = (program.get_name() or "") if program is not None else ""
+        if program is not None and busy is not None and time.monotonic() - began > LATE:
+            busy.add(program.get_process_id())
+            continue
         if program is None or app_name.lower() not in name.lower():
             continue
         controls = programs.setdefault(name, [])
+        already = len(controls)
         _, places, tops = _resolve_app(program, windows, error)
-        for top, place in zip(tops, places, strict=True):
-            if top is not None:
-                # Chromium and programs made with Electron describe themselves once this is asked.
-                top.get_attributes()
-                start = len(controls)
-                _walk(top, 0, place.offset, hidden, controls)
-                for control in controls[start:]:
-                    control.window = place.window["id"] if place.window else ""
+        try:
+            for top, place in zip(tops, places, strict=True):
+                if top is not None:
+                    # Chromium and programs made with Electron describe themselves once this is asked.
+                    top.get_attributes()
+                    start = len(controls)
+                    _walk(top, 0, place.offset, hidden, controls, busy is None)
+                    for control in controls[start:]:
+                        control.window = place.window["id"] if place.window else ""
+        except Late:
+            busy.add(program.get_process_id())
+            del controls[already:]
     return programs
 
 
