@@ -110,6 +110,17 @@ def test_a_desktop_that_does_not_start_says_why_and_leaves_nothing(stand_in, cal
         call("desk_open", name="a")
 
 
+def test_closing_does_not_delete_files_that_programs_show_there(stand_in, call, home, server, root):
+    (home / "letter").write_text("mine")
+    call("desk_open", name="a")
+    runtime = server.service.desks.get("a").runtime
+    (runtime / "doc folder").mkdir()
+    subprocess.run(["mount", "--bind", str(home), str(runtime / "doc folder")], check=True)
+    assert (runtime / "doc folder/letter").exists()
+    call("desk_close")
+    assert not runtime.exists() and (home / "letter").read_text() == "mine"
+
+
 def test_what_runs_on_a_desktop_belongs_to_it(on, call):
     for name in ("a", "b"):
         assert env_of(on, name, "AGENTD_DESK") == name

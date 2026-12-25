@@ -131,6 +131,8 @@ async def run(arguments: list[str]) -> int:
         os.dup2(spare[0], 3)
         os.dup2(spare[1], 4)
         own = [f"--user-data-dir={profile()}", "--remote-debugging-pipe"]
+        if "ZORVAK_BROWSER_PROFILE" in os.environ:  # a copy of an open browser looks like one that crashed
+            own.append("--hide-crash-restore-bubble")
         options = [a for a in arguments if a.startswith("-")]
         os.execv(command, [command, *CHROMIUM[1:], *OPTIONS, *own, *options, *addresses])
     os.close(commands_out)

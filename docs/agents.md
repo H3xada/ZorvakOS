@@ -63,9 +63,9 @@ undo and stop. Any agent can also open one for itself with `desk_open`, and `des
 
 - **It is KWin**, the program that draws your own desktop too, drawing into memory. It starts in about 0.2
   seconds, when something on it is first needed, and closes when its agent is done.
-- **Memory**, measured in a test container: about 50 MB for an empty one, 130 MB with a text editor open and
-  390 MB with the browser. The agent itself comes on top. As many agents work at once as the free memory
-  allows, and the others wait for their turn; `--at-once` sets the number.
+- **Memory.** An empty one takes about 50 MB. With a text editor and the browser open it took about 680 MB in
+  a virtual machine without a graphics card. The agent itself comes on top. As many agents work at once as the
+  free memory allows, counting 1 GB for each, and the others wait for their turn; `--at-once` sets the number.
 - **Any agent program** that takes a task as its last argument works: `--agent claude`, `codex`, `gemini`,
   `zorvak` or a command of your own. Each uses your account with that service, so a team uses it up faster.
 - **Files are shared**, yours and between the agents. Give each its own files to change, or a copy of a

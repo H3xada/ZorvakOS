@@ -64,6 +64,7 @@ class Desk:
         self.watch: Watch | None = None
         self._session: subprocess.Popen | None = None
         self._desktop: Desktop | None = None
+        self._waiter: threading.Thread | None = None
         self._lock = threading.RLock()
 
     @property
@@ -127,7 +128,8 @@ class Desk:
         self.watch.start()
         with on(self):
             self._started()
-        threading.Thread(target=self._wait, args=(session, own), daemon=True).start()
+        self._waiter = threading.Thread(target=self._wait, args=(session, own), daemon=True)
+        self._waiter.start()
 
     def _wait(self, session: subprocess.Popen, own: Path) -> None:
         """It can end by itself too, and then starts anew when needed."""
@@ -145,15 +147,18 @@ class Desk:
 
     def _clean(self, own: Path) -> None:
         for folder in (self.runtime, own):
-            shutil.rmtree(folder, ignore_errors=True)
+            # Programs show the person's files in here, such as the document portal in doc. Those must not be deleted.
+            for mount in _mounts(folder):
+                subprocess.run(["umount", "--lazy", "--", str(mount)], capture_output=True)
+            if not _mounts(folder):
+                shutil.rmtree(folder, ignore_errors=True)
         self.runtime.with_suffix(".log").unlink(missing_ok=True)
 
     def close(self) -> None:
         self.closed = True  # first, so that nothing starts it again
         self._processes.end_desk(self.name)
-        limit = time.monotonic() + 5
-        while self.is_open and time.monotonic() < limit:
-            time.sleep(0.02)
+        if self._waiter is not None:
+            self._waiter.join(5)  # it clears up, and the name is free after that
 
     def memory_mb(self) -> int:
         """What everything on it takes, with a fair share of what programs have in common."""
@@ -163,6 +168,13 @@ class Desk:
                 text = Path(f"/proc/{pid}/smaps_rollup").read_text()
                 total += int(re.search(r"^Pss:\s+(\d+)", text, re.M).group(1))
         return total // 1024
+
+
+def _mounts(folder: Path) -> list[Path]:
+    """What is mounted in a folder, the innermost first."""
+    lines = Path("/proc/self/mountinfo").read_text().splitlines()
+    places = [Path(re.sub(r"\\([0-7]{3})", lambda code: chr(int(code[1], 8)), line.split()[4])) for line in lines]
+    return [place for place in reversed(places) if place.is_relative_to(folder)]
 
 
 def _birth(pid: int) -> str:

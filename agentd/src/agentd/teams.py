@@ -23,7 +23,7 @@ AGENTS = {
     "gemini": ["gemini", "--approval-mode=yolo", "--skip-trust", "-p"],
     "zorvak": ["zorvak-agent", "--yes", "--once"],
 }  # fmt: skip
-AGENT_MB = 700  # what one agent with a program or two takes
+AGENT_MB = 1000  # what one agent takes with an editor and the browser open
 SPARE_MB = 1000  # left for the person
 MOST_AGENTS = 20
 MOST_ANSWER = 4000
