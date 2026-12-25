@@ -247,7 +247,7 @@ namespace ZorvakSetup
         {
             if (!BitLocker.IsOn()) return;
             BitLocker.Pause();
-            if (Changes.Exist) Changes.Set("BitLockerPaused", 1);
+            Changes.Set("BitLockerPaused", 1); // also before the firmware settings, so that Undo always ends the pause
         }
 
         static void Shutdown(string arguments)
