@@ -1,0 +1,101 @@
+---
+name: Prove Rattle parts
+on:
+  push:
+    branches:
+      - rattle
+    paths:
+      - .github/workflows/rattle-prove.yml
+      - rattle/stop/**
+      - rattle/extensions/**
+  workflow_dispatch:
+
+env:
+  RATTLE_COMMIT: 3237c1496bb7566637d2bacf51c67d8c984d4e56  # same as rattle.yml
+  TOOLCHAIN_RUN: 51636272253  # the run of rattle.yml that built the compiler
+  FOLDER: /home/runner/rattle
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prove:
+    name: Prove
+    runs-on: ubuntu-26.04
+    timeout-minutes: 340
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Get the compiler from the cache
+        id: compiler
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/compiler
+          key: rattle-compiler-${{ env.TOOLCHAIN_RUN }}
+
+      - name: Get the compiler from the run that built it
+        if: steps.compiler.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$TOOLCHAIN_RUN" --repo "$GITHUB_REPOSITORY" --name state-5 --dir /tmp/state
+          mkdir -p /home/runner/compiler
+          tar -C /home/runner/compiler --zstd --strip-components=5 -xf /tmp/state/state.tar.zst \
+            home/runner/rattle/rattle/build/rattle
+          rm -r /tmp/state
+          sha256sum /home/runner/compiler/rattle
+
+      - name: Get the proofs so far
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bazel-disk
+          key: rattle-proofs-${{ env.TOOLCHAIN_RUN }}-${{ github.run_id }}
+          restore-keys: rattle-proofs-${{ env.TOOLCHAIN_RUN }}-
+
+      - name: Lay out
+        run: |
+          git init -q "$FOLDER"
+          git -C "$FOLDER" fetch -q --depth 1 https://github.com/anthropics/rattle "$RATTLE_COMMIT"
+          git -C "$FOLDER" checkout -q FETCH_HEAD
+          git -C "$FOLDER" apply "$PWD"/rattle/extensions/*.patch
+          install -D /home/runner/compiler/rattle "$FOLDER/rattle/build/rattle"
+          cp -r rattle/stop "$FOLDER/rattle/zorvak_stop"
+          sudo fallocate -l 16G /swap-rattle
+          sudo chmod 600 /swap-rattle
+          sudo mkswap /swap-rattle
+          sudo swapon /swap-rattle
+          command -v bazel bazelisk; free -g; df -h /
+
+      - name: Show open goals
+        # The build below decides. This only prints more about what is left to prove.
+        continue-on-error: true
+        run: |
+          cd "$FOLDER/rattle"
+          bazel run --disk_cache=/home/runner/bazel-disk --noshow_progress //zorvak_stop:zorvak_stop.dev
+
+      - name: Prove and build
+        run: |
+          cd "$FOLDER/rattle"
+          bazel build --disk_cache=/home/runner/bazel-disk --noshow_progress //zorvak_stop
+          mkdir /tmp/out
+          cp -L bazel-bin/zorvak_stop/zorvak_stop /tmp/out/
+          ls -l bazel-bin/zorvak_stop /tmp/out
+
+      - name: Keep the proofs so far
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/bazel-disk
+          key: rattle-proofs-${{ env.TOOLCHAIN_RUN }}-${{ github.run_id }}
+
+      - name: Keep the program
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: zorvak-stop
+          path: /tmp/out
