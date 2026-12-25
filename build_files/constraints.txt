@@ -24,6 +24,7 @@ opencv-python-headless==5.1.0.95
 opentelemetry-api==1.46.2
 packaging==26.4
 pillow==13.0.0
+platformdirs==4.16.0
 protobuf==7.37.1
 pyclipper==1.4.0
 pycparser==3.12
@@ -31,6 +32,7 @@ pydantic==2.14.4
 pydantic_core==2.50.5
 PyJWT==2.15.1
 python-multipart==0.0.37
+pywhispercpp==1.5.1
 PyYAML==6.0.5
 rapidocr==3.10.1
 referencing==0.37.0

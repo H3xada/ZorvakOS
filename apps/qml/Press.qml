@@ -35,7 +35,7 @@ T.Button {
         thick: button.main && !button.visualFocus ? 0 : 1.5
         line: button.visualFocus ? Kirigami.Theme.textColor
             : Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.25)
-        fill: button.main ? (button.down || button.hovered ? Qt.lighter(Kirigami.Theme.highlightColor, 1.15) : Kirigami.Theme.highlightColor)
+        fill: button.main ? (button.down || button.hovered ? Qt.lighter(Kirigami.Theme.focusColor, 1.15) : Kirigami.Theme.focusColor)
             : button.down || button.hovered ? Kirigami.Theme.alternateBackgroundColor : "transparent"
     }
 }
