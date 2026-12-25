@@ -30,7 +30,8 @@ from dbus.mainloop.glib import DBusGMainLoop
 
 from . import controls
 from .controls import Control
-from .pictures import capture
+from .hiding import secret_places
+from .pictures import capture, remember
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
@@ -52,6 +53,7 @@ TELLING = {"alert", "label", "heading", "notification", "status bar", "info bar"
 TERMINAL = "zorvak-terminal"  # it draws its text itself, so agentd passes on what it shows
 OWN = {"plasmashell", "kwin_wayland", "xwaylandvideobridge", "krunner"}
 MOST_SHOWN = 12
+PICTURE_PAUSE = 1  # seconds between two pictures for the timeline
 ATSPI_EVENTS = ("object:state-changed:showing", "object:children-changed", "object:text-changed",
                 "object:property-change:accessible-name", "object:property-change:accessible-value",
                 "object:state-changed:checked", "object:state-changed:selected", "window:")  # fmt: skip
@@ -308,6 +310,8 @@ class Watcher(dbus.service.Object):
         self._programs: dict[str, list[Control]] = {}
         self._text = self._asked_for = None
         self._agent_at = 0.0
+        self._remember: int | None = None  # the step that a picture is wanted of
+        self._remembered_at = 0.0
         self._start = True
         self._input = b""
 
@@ -335,6 +339,8 @@ class Watcher(dbus.service.Object):
             message = json.loads(line)
             if "agent" in message:
                 self._agent_at = time.monotonic()
+            elif "picture" in message:
+                self._remember = message["picture"]
             elif "terminals" in message:
                 self._terminals = message["terminals"]
                 self.touch()
@@ -364,7 +370,20 @@ class Watcher(dbus.service.Object):
             self.look()
             self._read_at = time.monotonic()
             self._took = self._read_at - now
+        if self._remember is not None and time.monotonic() - self._remembered_at > PICTURE_PAUSE:
+            self._remember_screen()
         return True
+
+    def _remember_screen(self) -> None:
+        """A picture for the timeline. Without knowing where passwords are, there is none."""
+        step, self._remember = self._remember, None
+        try:
+            self.look()  # what is on the screen at this moment, not a moment ago
+            places = secret_places(list(self.windows.values()), self._programs)
+            say({"picture": step, "jpeg": remember(self._bus, places)})
+        except Exception as error:
+            say({"note": f"no picture for the timeline: {error}"})
+        self._remembered_at = time.monotonic()
 
     def look(self) -> None:
         windows = list(self.windows.values())

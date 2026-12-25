@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070708">
+<title>ZorvakOS</title>
+<link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.json">
+<style nonce="NONCE">
+:root { color-scheme: dark; --cut: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: #070708; color: #efece8; font: 16px/1.45 Inter, system-ui, sans-serif; overflow-wrap: anywhere;
+       padding: calc(20px + env(safe-area-inset-top)) 20px calc(104px + env(safe-area-inset-bottom)); max-width: 640px; margin: auto; }
+h1 { font-size: 28px; line-height: 1.15; margin: 6px 0 20px; }
+h2 { font-size: 15px; margin: 28px 0 4px; }
+p { margin: 8px 0; }
+.quiet { color: #a19da0; font-size: 15px; }
+.state { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; color: #a19da0; }
+.state::before { content: ""; width: 10px; height: 10px; border: 1.5px solid currentColor; }
+.busy, .problem { color: #ff4a5c; }
+.busy::before { background: #e5132b; border-color: #e5132b; }
+button { font: inherit; font-weight: 700; color: #efece8; background: #1a1a1e; border: 0; min-height: 50px; padding: 10px 18px;
+         clip-path: var(--cut); width: 100%; touch-action: manipulation; }
+button:active { background: #3a3a42; }
+button:disabled { opacity: .5; }
+button:focus-visible { outline: 2px solid #efece8; outline-offset: -5px; }
+button.main { background: #e5132b; color: #fff; }
+button.link { background: none; clip-path: none; width: auto; min-height: 44px; padding: 0; margin-right: 24px;
+              text-decoration: underline; text-decoration-color: #e5132b; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.question { background: #0f0f12; border-left: 3px solid #e5132b; padding: 18px; margin-bottom: 14px; }
+.question strong { display: block; font-size: 19px; line-height: 1.3; margin: 4px 0 8px; }
+.question pre { font: 14px/1.5 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; background: #070708; padding: 12px;
+                max-height: 40vh; overflow: auto; margin: 12px 0; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+ol { list-style: none; padding: 0; }
+li { display: flex; gap: 13px; border-top: 1.5px solid #2d2d33; padding: 11px 0; }
+time { white-space: nowrap; font: 14px/1.65 "JetBrains Mono", ui-monospace, monospace; color: #a19da0; }
+.now { font-weight: 600; }
+.now time { color: #ff4a5c; }
+footer { position: fixed; inset: auto 0 0; background: #0b0b0d; border-top: 1.5px solid #2d2d33; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); }
+footer button { display: block; max-width: 600px; margin: auto; }
+#picture img { width: 100%; display: block; border: 1.5px solid #2d2d33; margin-top: 12px; }
+</style>
+<body>
+<main>
+  <div id="state" class="state" role="status">Connecting</div>
+  <h1 id="title">ZorvakOS</h1>
+  <p id="problem" class="problem" role="alert" hidden></p>
+  <section id="questions" aria-live="polite" aria-label="Questions"></section>
+  <section id="inside" hidden>
+    <p><button class="link" id="look">See the screen</button><button class="link" id="alerts" hidden>Alert me</button></p>
+    <div id="picture"></div>
+    <h2>What agents did</h2>
+    <ol id="steps"></ol>
+    <p id="none" class="quiet">What agents do on the computer shows up here, step by step.</p>
+    <p><button class="link" id="leave">Unpair this phone</button></p>
+  </section>
+  <section id="outside" hidden>
+    <p>On the computer, open Settings, then Agents, and choose Pair a phone. Point this phone's camera at the square it shows.</p>
+  </section>
+</main>
+<footer hidden><button id="stop" class="main"></button></footer>
+<script nonce="NONCE">
+"use strict";
+const $ = id => document.getElementById(id);
+const KINDS = {payments: "Payment", passwords: "Password", delete: "Delete", send: "Send", install: "Program", system: "System",
+               commands: "Command", control: "Agent control itself"};
+let stopped = false, line = null, again = 0;
+
+function make(tag, text, name) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (name) element.className = name;
+    return element;
+}
+function problem(text) {
+    $("problem").textContent = text || "";
+    $("problem").hidden = !text;
+}
+async function ask(path, body) {
+    let answer;
+    try {
+        const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Zorvak": "1"}, body: JSON.stringify(body)});
+        answer = await reply.json();
+        if (reply.status === 401) outside();
+    } catch {
+        answer = {ok: false, error: "The computer does not answer. Is this phone on the same network?"};
+    }
+    problem(answer.ok ? "" : answer.error);
+    return answer;
+}
+const act = (action, args = {}) => ask("/act", {action, args});
+
+function outside() {
+    if (line) line.close();
+    clearTimeout(again);
+    $("state").textContent = "Not paired";
+    $("state").className = "state";
+    $("title").textContent = "This phone is not paired";
+    $("questions").replaceChildren();
+    $("inside").hidden = document.querySelector("footer").hidden = true;
+    $("outside").hidden = false;
+}
+
+function card(question) {
+    const box = make("article", undefined, "question");
+    box.dataset.id = question.id;
+    box.append(make("div", `${question.agent || "An agent"} asks first`, "quiet"), make("strong", question.text));
+    const kinds = question.kinds.map(k => KINDS[k]).filter(Boolean);
+    if (kinds.length) box.append(make("div", kinds.join(", "), "problem"));
+    if (question.detail) box.append(make("pre", question.detail));
+    const answers = make("div", undefined, "answers");
+    const add = (text, answer, name) => {
+        const button = make("button", text, name);
+        button.disabled = true;
+        button.onclick = async () => {
+            for (const other of box.querySelectorAll("button")) other.disabled = true;
+            if (!(await act("approval_answer", {number: question.id, answer})).ok)
+                for (const other of box.querySelectorAll("button")) other.disabled = false;
+        };
+        return button;
+    };
+    answers.append(add("Don't allow", "no"), add("Allow once", "yes", "main"));
+    box.append(answers);
+    if (question.kinds.length) {
+        const hour = add("Allow such steps for an hour", "hour", "link");
+        box.append(hour);
+    }
+    // A question that appears under a finger must not be answered by it.
+    setTimeout(() => { for (const button of box.querySelectorAll("button")) button.disabled = false; }, 800);
+    return box;
+}
+
+function show(state) {
+    stopped = state.stopped;
+    $("outside").hidden = true;
+    $("inside").hidden = document.querySelector("footer").hidden = false;
+    const busy = state.working.length > 0;
+    $("state").textContent = stopped ? "Stopped" : state.asking.length ? "Waiting for you" : busy ? "Working" : "Quiet";
+    $("state").className = busy || state.asking.length ? "state busy" : "state";
+    $("title").textContent = stopped ? "Agents are stopped" : state.working.join(", ") || "No agent is working";
+    $("stop").textContent = stopped ? "Let agents work again" : "Stop all agents";
+    const open = new Map([...$("questions").children].map(box => [Number(box.dataset.id), box]));
+    for (const question of state.asking) {
+        if (!open.has(question.id)) $("questions").append(card(question));
+        open.delete(question.id);
+    }
+    for (const box of open.values()) box.remove();
+    $("none").hidden = state.steps.length > 0;
+    $("steps").replaceChildren(...state.steps.map(step => {
+        const row = make("li", undefined, step.ended ? "" : "now");
+        const when = new Date(step.started * 1000);
+        row.append(make("time", when.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false})),
+                   make("span", step.error ? `${step.text}: ${step.error.startsWith("The person said no") ? "not allowed" : "failed"}` : step.text));
+        return row;
+    }));
+}
+
+function connect() {
+    clearTimeout(again);
+    if (line) line.close();
+    line = new EventSource("/events");
+    line.onmessage = event => {
+        const state = JSON.parse(event.data);
+        if (state.steps) { show(state); if ($("problem").dataset.line) { problem(""); delete $("problem").dataset.line; } }
+    };
+    line.onerror = async () => {
+        line.close();
+        const status = await fetch("/events", {method: "GET", signal: AbortSignal.timeout(5000)})
+            .then(r => { const s = r.status; r.body.cancel(); return s; }).catch(() => 0);
+        if (status === 401) return outside();
+        $("state").textContent = "No connection";
+        $("state").className = "state";
+        if (status !== 200) { problem("The computer does not answer. Trying again."); $("problem").dataset.line = "1"; }
+        again = setTimeout(connect, 2500);
+    };
+}
+
+$("stop").onclick = () => act(stopped ? "resume" : "stop");
+$("look").onclick = async () => {
+    $("look").disabled = true;
+    const answer = await act("screen_shot", {max_edge: 1400});
+    $("look").disabled = false;
+    if (!answer.ok) return;
+    const image = make("img");
+    image.alt = "The computer's screen";
+    image.src = "data:image/jpeg;base64," + answer.result.pictures[0].image_jpeg_base64;
+    $("picture").replaceChildren(image);
+};
+$("leave").onclick = async () => { if ((await ask("/leave", {})).ok) outside(); };
+
+// Alerts need a certificate the browser trusts, so they are only offered through Tailscale.
+async function offerAlerts() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+    const worker = await navigator.serviceWorker.register("/worker.js").catch(() => null);
+    if (!worker) return;
+    $("alerts").hidden = Notification.permission === "granted" && !!(await worker.pushManager.getSubscription());
+    $("alerts").onclick = async () => {
+        if (await Notification.requestPermission() !== "granted") return problem("This browser does not allow alerts from this page.");
+        const own = await ask("/alerts", {});
+        if (!own.ok) return;
+        const ready = await navigator.serviceWorker.ready;
+        const place = await ready.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: own.key}).catch(() => null);
+        if (!place) return problem("This browser could not switch on alerts.");
+        if ((await ask("/alerts", {place: place.toJSON()})).ok) $("alerts").hidden = true;
+    };
+}
+
+function phoneName() {
+    const agent = navigator.userAgent;
+    return /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android phone" : "Browser";
+}
+(async () => {
+    const code = location.hash.slice(1);
+    if (code) {
+        history.replaceState(null, "", "/");
+        const answer = await ask("/pair", {code, name: phoneName()});
+        if (!answer.ok) { outside(); return problem(answer.error); }
+    }
+    connect();
+    offerAlerts();
+})();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("outside").hidden) connect(); });
+</script>

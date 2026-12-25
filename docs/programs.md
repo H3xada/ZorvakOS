@@ -46,13 +46,19 @@ Like the browser's, its control channel is a socket that only your own account a
 plugin uses only public interfaces of Qt and KDE, and the system build opens the app and tries it, so an
 update of Dolphin that does not fit stops the build instead of reaching anyone.
 
+## Time machine
+
+Everything agents did, step by step, with the files they changed and the screen as it was. Replay it, go back to
+any point, or take back one step. Your own later work stays. [How it works](safety.md#the-time-machine).
+
 ## Settings and Store
 
 Two apps for people, on top of the same actions agents use. So both can always do the same, and what an
 agent changes shows in the open window right away.
 
 - **Settings** has the look, screen, sound, network, power, keyboard, language, default apps and backgrounds,
-  and a page with what agents did, to undo it or stop them. Agents use `setting_find` and `setting_change`
+  a page with what agents did, to undo it or stop them, and one with what they
+  [remember](agents.md#shared-memory). Agents use `setting_find` and `setting_change`
   with the same names, also for the settings KDE describes in its own files. KDE's own settings pages stay
   one press away.
 - **Store** has Linux programs from [Flathub](https://flathub.org) and Windows programs from

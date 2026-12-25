@@ -12,6 +12,7 @@ from .base import ActionError, Base
 from .desks import Desk, Desks, free_memory_mb, person
 from .desktop import current_desk, on
 from .feed import agent_name
+from .hiding import redact
 from .processes import Stopped
 
 SIZE = 1280, 800
@@ -219,7 +220,7 @@ class TeamActions(Base):
             member.finished.set()
             said = " ".join(member.answer.split())
             with on(member.starter):
-                self._news.add(f"{desk.name} is {member.state}: {member.task[:80]}"
+                self._news.add(f"{desk.name} is {member.state}: {redact(member.task)[:80]}"
                                + (f" - it says: {said[-300:]}" if said else ""), "team")  # fmt: skip
 
     def _run_member(self, member: Member, command: list[str], user: str) -> None:
@@ -277,7 +278,8 @@ class TeamActions(Base):
         states = []
         for desk in self._desks.open():
             member = self._members.get(desk.name)
-            about = {"agent": agent_name(member.agent), "task": member.task[:120], "waiting": member.state == "waiting"} if member else {}
+            about = {"agent": agent_name(member.agent), "task": redact(member.task)[:120],
+                     "waiting": member.state == "waiting"} if member else {}  # fmt: skip
             states.append({"name": desk.name, "agent": "", "task": "", "waiting": False, "stopped": False, **about})
         there = {state["name"] for state in states}
         return states + [{"name": name, "agent": "", "task": "", "waiting": False, "stopped": True}

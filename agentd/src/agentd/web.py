@@ -11,6 +11,20 @@ from .browser import FILLABLE, TICKED, Browser, Page
 from .desktop import RUNTIME_ROOT, current_desk, on, sockets
 
 BROWSER = "zorvak-browser"
+ABOUT_PAGE = {"browser_press", "browser_fill", "browser_key", "browser_script", "browser_command", "browser_dialog",
+              "browser_upload"}  # fmt: skip
+# Whether a page takes card details, also in the frames of payment services, and what Enter would press.
+PAGE_FACTS = r"""(() => {
+    const seen = e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10; };
+    const card = [...document.querySelectorAll(`input[autocomplete*="cc-"], input[name*="card" i], input[id*="card" i],
+        iframe[src*="stripe" i], iframe[src*="paypal" i], iframe[src*="adyen" i], iframe[src*="braintree" i],
+        iframe[src*="checkout" i], iframe[name*="card" i], iframe[title*="card" i], iframe[title*="payment" i]`)].some(seen);
+    const at = document.activeElement, form = at && at.form;
+    const press = form && (form.querySelector("button:not([type=button]):not([type=reset]), input[type=submit]"));
+    const words = e => e ? (e.innerText || e.value || e.ariaLabel || e.title || "") : "";
+    const editable = at && (at.isContentEditable || at.matches("input:not([type=submit]):not([type=button]), textarea, select"));
+    return {card, focus: (editable ? words(press) : words(at === document.body ? null : at)).slice(0, 200)};
+})()"""
 MOST_TEXT = 20_000
 
 
@@ -41,6 +55,27 @@ class WebActions(Base):
 
     def _cut(self, answer: dict) -> dict:
         return {**answer, "page": self._short(answer["page"], MOST_TEXT, "page")} if "page" in answer else answer
+
+    def _about_page(self, action: str, args: dict) -> dict:
+        """What a step in the browser would touch, for the person who may be asked about it."""
+        if action not in ABOUT_PAGE or not self._browser.connect():
+            return {}
+        if action == "browser_dialog":
+            page = self._browser.asking(args.get("tab", ""))
+            return {"message": page.dialog_text, "page": page.target["url"]} if page else {}
+        browser, page = self._tab(args.get("tab", ""))
+        about = {"page": f"on {page.target['title']} at {page.target['url']}", "url": page.target["url"]}
+        about |= browser.evaluate(page, PAGE_FACTS)["value"] or {}
+        if action == "browser_press":
+            item = browser.find(page, args["name"])
+            about |= {"name": item.name, "role": item.role, "line": item.line}
+        elif action == "browser_fill":
+            about["fields"] = []
+            for name in args["fields"]:
+                item = browser.find(page, name, FILLABLE)
+                kind = browser._call(item, "function() { return String(this.type || '') }")["value"]
+                about["fields"].append({"name": item.name, "type": kind})
+        return about
 
     def browser_open(self, url: str, new_tab: bool = False, tab: str = "") -> dict:
         """Open a web page in the ZorvakOS browser and read it. Starts the browser when it is not open.

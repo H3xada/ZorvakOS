@@ -56,16 +56,27 @@ WORDS = {
     "setting_set": ("Changing the setting", "Changed the setting", "key"),
     "background_set": ("Changing the background", "Changed the background", ""),
     "background_reset": ("Bringing back the first background", "Brought back the first background", ""),
+    "memory_find": ("Looking in the shared memory", "Looked in the shared memory", ""),
+    "memory_save": ("Remembering something", "Remembered something", ""),
+    "memory_change": ("Correcting a memory", "Corrected a memory", ""),
+    "memory_forget": ("Forgetting something", "Forgot something", ""),
+    "memory_forget_all": ("Forgetting everything", "Forgot everything", ""),
+    "memory_switch": ("Switching the shared memory", "Switched the shared memory", "state"),
     "service_control": ("Changing the service", "Changed the service", "name"),
     "network_wifi_connect": ("Joining", "Joined", "name"),
     "system_update": ("Updating the system", "Updated the system", ""),
     "system_power": ("Turning off or restarting", "Turned off or restarted", ""),
+    "person_ask": ("Asking you:", "Asked you:", "question"),
     "undo": ("Undoing", "Undid the latest change", ""),
+    "timeline_go_back": ("Going back to before step", "Went back to before step", "step"),
+    "timeline_clear": ("Clearing the timeline", "Cleared the timeline", ""),
 }  # fmt: skip
 HANDS = {f"screen_{name}" for name in ("press", "fill", "click", "drag", "scroll", "type", "key")}
 PATHS = {"path", "source"}
 # Steps that hold other steps, or say nothing about the computer.
-UNSAID = {"team_list", "team_wait", "desk_list", "batch", "wait_for", "status", "log", "restore_points", "find_actions", "events", "overview", "stop", "resume"}
+UNSAID = {"batch", "wait_for", "status", "log", "restore_points", "find_actions", "events", "overview", "stop", "resume",
+          "permission_show", "permission_set", "approval_list", "approval_answer", "phone_show",
+          "team_list", "team_wait", "desk_list"}  # fmt: skip
 
 
 def words(action: str, args: dict, running: bool) -> str:
@@ -101,9 +112,11 @@ def agent_name(agent: str) -> str:
 
 
 class Feed:
-    def __init__(self, stopped, undoable, desks=list):
+    def __init__(self, stopped, undoable, asking, exact, desks):
+        self._asking = asking  # lists the questions that wait for the person
         self._stopped = stopped  # says whether agents are stopped
         self._undoable = undoable  # lists what can be undone, newest first
+        self._exact = exact  # says whether undoing a step touches only what that step changed
         self._desks = desks  # lists the hidden desktops
         self._steps: dict[int, dict] = {}
         self._next_undo: dict | None = None
@@ -135,6 +148,11 @@ class Feed:
             self._next_undo = next_undo
             self._changed.notify_all()
 
+    def touch(self) -> None:
+        """Something else that is in the state changed."""
+        with self._changed:
+            self._changed.notify_all()
+
     def state(self) -> dict:
         """Undo always takes back the latest change, so only that one is offered."""
         now = time.time()
@@ -149,8 +167,11 @@ class Feed:
             "working": [] if stopped else sorted(working),
             "steps": steps[::-1],
             "desks": self._desks(),
-            # A checkpoint puts back everything in the home folders and /etc, which deserves a question first.
-            "undo": undo and {"id": undo["id"], "label": undo["label"], "whole": undo["kind"] == "checkpoint"},
+            "asking": self._asking(),
+            # A checkpoint the history does not know puts back everything in the home folders and /etc,
+            # which deserves a question first.
+            "undo": undo and {"id": undo["id"], "label": undo["label"],
+                              "whole": undo["kind"] == "checkpoint" and not self._exact(undo["id"])},  # fmt: skip
         }
 
     def follow(self):

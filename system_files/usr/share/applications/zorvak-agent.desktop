@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ZorvakOS Agent
+GenericName=AI Agent
+Comment=Let an open AI model do things on this computer
+Exec=/usr/bin/zorvak-terminal /bin/sh -c "zorvak-agent || { echo; echo Press Return to close; read -r _; }"
+Icon=zorvak-agent
+Categories=System;
+Keywords=ai;model;llm;chat;assistant;local;ollama;qwen;

@@ -68,6 +68,22 @@ restore() {
         [[ $(< /var/home/keep) == keep && ! -e /etc/zt ]]
 }
 check "undo brings home folders and /etc back" restore
+# The time machine: the agent's work goes, what the person saved meanwhile and later stays.
+time_machine() {
+    local home=/var/home/person-test number
+    mkdir -p $home && echo before | tee $home/agent $home/later $home/meanwhile > /dev/null || return
+    AGENTD_AGENT=claude aictl run "cd $home && echo agent > agent && echo agent > later && sleep 3 && mkdir made && echo x > made/x" &
+    sleep 1.5
+    python3 -c "import time; f = open('$home/meanwhile', 'w'); f.write('mine'); f.close(); time.sleep(3)"
+    wait %% || return
+    echo mine > $home/later
+    aictl timeline list --count 1 --json | tee "$out/timeline.json"
+    number=$(jq '.steps[0].step' "$out/timeline.json")
+    aictl timeline preview "$number" | tee -a "$out/timeline.json"
+    aictl timeline go-back "$number" | tee -a "$out/timeline.json" | has '"file_count": 3' &&
+        [[ $(< $home/agent) == before && $(< $home/later) == mine && $(< $home/meanwhile) == mine && ! -e $home/made ]]
+}
+check "going back leaves the person's own work alone" time_machine
 disk() {
     truncate -s 200M /var/tmp/d.img && local loop && loop=$(losetup --find --show /var/tmp/d.img) &&
         aictl disk format "$loop" ext4 --label ZT && aictl disk mount "$loop" --folder /mnt/zt && findmnt /mnt/zt &&
@@ -82,12 +98,58 @@ stop() {
         ! aictl run true && aictl resume && aictl run true
 }
 check "stop ends agent work and resume allows it again" stop
+asking() {
+    local number
+    touch /root/keep && aictl permission set ask delete || return
+    aictl run 'aictl file delete /root/keep' > "$out/asking.txt" 2>&1 &
+    timeout 20 bash -c 'until aictl approval list | grep -q /root/keep; do sleep 0.2; done' && [[ -e /root/keep ]] || return
+    number=$(aictl approval list --json | jq '.[0].id')
+    ! aictl run "aictl approval answer $number yes" && [[ -e /root/keep ]] && aictl approval answer "$number" yes || return
+    timeout 10 bash -c 'while [[ -e /root/keep ]]; do sleep 0.2; done'
+}
+check "an agent asks first and cannot answer itself" asking
+aictl permission set full > /dev/null
+phone() {
+    local address base
+    ! aictl run 'aictl phone on' && aictl phone on && sleep 2 && [[ $(stat -c %U "/proc/$(systemctl show -P MainPID zorvak-phone)") == zorvak-phone ]] || return
+    address=$(aictl phone pair --json | jq -r .address)
+    base=${address%/#*}
+    ask() { curl -sk --max-time 10 -b "$out/jar" -c "$out/jar" -H 'X-Zorvak: 1' -H "Origin: $base" -d "$2" "$base/$1"; }
+    ask act '{"action": "stop"}' | has "not paired" && ask pair "{\"code\": \"${address#*#}\", \"name\": \"Test\"}" | has true || return
+    firewall-cmd --query-port=7433/tcp && ask act '{"action": "stop"}' && ! aictl run true || return
+    ask act '{"action": "resume"}' && aictl run true && ask alerts '{}' | has key || return
+    grep VmRSS "/proc/$(systemctl show -P MainPID zorvak-phone)/status" > "$out/phone.txt"
+    aictl phone off && ! curl -sk --max-time 5 "$base/" && ! firewall-cmd --query-port=7433/tcp && rm "$out/jar"
+}
+check "a paired phone stops and resumes agents" phone
+{ journalctl -u zorvak-phone --no-pager | tail -n 20; command -v tailscale; tailscale version; } >> "$out/phone.txt" 2>&1
 mcp() {
     printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
         '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |
         (cat; sleep 5) | timeout 20 agentd-mcp | grep -q '"overview"'
 }
 check "MCP server answers" mcp
+
+# An open model, with one that is tiny and talks nonsense in place of a real one.
+model_ready() {
+    local models=/var/lib/zorvak-models
+    mkdir -p $models/tiny && cp "$out/tiny.gguf" $models/tiny/ && chmod -R a+rX $models &&
+        echo '{"source": "", "license": "none", "size": 1, "file": "tiny.gguf"}' > $models/tiny/about.json &&
+        aictl model use tiny && aictl model start | has '"context": 16384'
+}
+check "an open model starts in its sandbox" model_ready
+model_answers() {
+    curl -sS --fail --unix-socket /run/zorvak-model/model.sock http://localhost/v1/chat/completions \
+        -d '{"messages": [{"role": "user", "content": "hi"}], "max_tokens": 5}' | jq -e '.choices[0].message'
+}
+check "the open model answers" model_answers
+model_private() {
+    ! runuser -u nobody -- curl -sS --unix-socket /run/zorvak-model/model.sock http://localhost/health &&
+        [[ $(readlink "/proc/$(systemctl show -P MainPID zorvak-model.service)/ns/net") != $(readlink /proc/self/ns/net) ]]
+}
+check "only administrators reach the model, and it has no network" model_private
+{ journalctl -q -b --no-pager -o cat -u zorvak-model.service; /usr/libexec/zorvak-llama/llama-server --list-devices; } > "$out/model.txt" 2>&1
+aictl model remove tiny > /dev/null
 
 # How much one call for many actions saves, before any AI model time.
 steps=$(jq -nc '[range(20) | {action: "file_read", args: {path: "/etc/os-release"}}]')
@@ -150,6 +212,12 @@ check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
 aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
 picture working
+question() {
+    aictl run 'aictl person-ask "Delete the old photos?" --detail "240 files in Pictures/2019"' > "$out/question.txt" 2>&1 &
+    timeout 10 bash -c 'until aictl approval list | grep -q photos; do sleep 0.2; done' && sleep 3 && picture question &&
+        aictl approval answer "$(aictl approval list --json | jq '.[0].id')" no && wait $! && has '"no"' < "$out/question.txt"
+}
+check "a question shows on the desktop" question
 background() {
     local own=/var/home/tester/own.jpg first
     install -o tester -m 0600 "$out/desktop.jpg" "$own" && first=$(aictl background show) &&
@@ -269,6 +337,15 @@ settings_app() { aictl setting show --page sound && aictl wait-for control "Do n
 check "the Settings app shows a page" settings_app
 sleep 2
 aictl screen shot --output "$out/settings.jpg" > /dev/null 2>&1
+memory() {
+    aictl memory save "Likes zorvak tests" && ! aictl memory save "password: zorvak1" && as_tester aictl memory find | has "Likes zorvak tests" &&
+        aictl overview | has "Likes zorvak tests" && [[ $(stat -c %a "/var/lib/agentd/memory/$(id -u tester).json") == 600 ]]
+}
+check "agents share a memory that refuses passwords" memory
+memory_page() { aictl setting show --page memory && aictl wait-for control "Likes zorvak tests" --timeout 40 | has true; }
+check "the Settings app shows the memory" memory_page
+sleep 2
+aictl screen shot --output "$out/memory.jpg" > /dev/null 2>&1
 search() { aictl app search firefox > "$out/store.json" && has org.mozilla.firefox < "$out/store.json" && has windows:Mozilla.Firefox < "$out/store.json"; }
 check "the store finds Linux and Windows programs" search
 linux_app() { aictl app install org.gnome.Calculator && aictl app list | has org.gnome.Calculator && aictl app remove org.gnome.Calculator; }
@@ -277,6 +354,19 @@ store_app() { aictl app show && aictl wait-for control "Search programs" --timeo
 check "the Store app opens" store_app
 sleep 3
 aictl screen shot --output "$out/store.jpg" > /dev/null 2>&1
+
+# The time machine with its pictures, and its window.
+pictures() {
+    AGENTD_AGENT=claude aictl screen key Escape && sleep 5 &&
+        aictl timeline picture "$(aictl timeline list --json | jq '[.steps[] | select(.picture)][0].step')" --output "$out/remembered.jpg"
+}
+check "the timeline has a picture of the screen after a step" pictures
+timeline_app() { aictl app open zorvak-timeline && aictl wait-for control "Search steps and files" --timeout 40 | has true; }
+check "the Time machine app opens" timeline_app
+sleep 3
+aictl screen shot --output "$out/timeline.jpg" > /dev/null 2>&1
+aictl run "du -sh /var/lib/agentd/history; ls /var/lib/agentd/history/pictures | wc -l; journalctl -u agentd --no-pager | grep -iE 'history|timeline' | tail -20" > "$out/history.txt" 2>&1
+pkill -f zorvak-timeline || true
 
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe

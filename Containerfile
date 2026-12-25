@@ -27,13 +27,18 @@ COPY build_files/build-desktop.sh /build-desktop.sh
 COPY desktop /desktop
 RUN /build-desktop.sh
 
-# The Settings and Store apps
+# The Settings, Store and Time machine apps
 FROM quay.io/fedora/fedora:45 AS apps
 RUN packages="cmake gcc-c++ ninja-build qt6-qtdeclarative-devel"; \
     dnf5 install -y $packages || { sleep 30; dnf5 install -y $packages; }
 COPY apps /apps
 RUN cmake -S /apps -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
     cmake --build /build && DESTDIR=/out cmake --install /build
+
+# llama.cpp, which runs open AI models
+FROM quay.io/fedora/fedora:45 AS llama
+COPY build_files/build-llama.sh /build-llama.sh
+RUN /build-llama.sh
 
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
@@ -45,6 +50,7 @@ COPY --from=editor /zorvakagents.so /zorvakagents.so
 COPY --from=files /zorvakfiles.so /zorvakfiles.so
 COPY --from=desktop /out /desktop
 COPY --from=apps /out /apps
+COPY --from=llama /zorvak-llama /zorvak-llama
 
 # Base Image
 FROM ${BASE_IMAGE}

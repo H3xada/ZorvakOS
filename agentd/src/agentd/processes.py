@@ -113,6 +113,16 @@ class Processes:
             return False
         return bool(self.desk_of(pid))
 
+    @staticmethod
+    def above(pid: int) -> list[int]:
+        """The programs that started this one, nearest first."""
+        found = []
+        with contextlib.suppress(OSError, ValueError):
+            while pid > 1:
+                pid = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1])
+                found.append(pid)
+        return found
+
     def start(self, command: list[str], user: str | None = None, env: dict | None = None,
               cwd: str | None = None, **popen) -> subprocess.Popen:  # fmt: skip
         account = pwd.getpwnam(user) if user else pwd.getpwuid(os.getuid())

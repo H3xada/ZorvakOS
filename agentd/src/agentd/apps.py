@@ -112,8 +112,6 @@ class AppActions(Base):
             self._give_back(terminal.id)
         if self._processes.stopped:
             raise Stopped
-        if result["still_running"]:
-            self._later_kept()
         return {**result, "output": self._short(result["output"], MOST_TEXT, "session")}
 
     def _give_back(self, number: int) -> None:

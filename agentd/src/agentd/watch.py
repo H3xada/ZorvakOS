@@ -125,6 +125,7 @@ class Watch:
         self._said_working = self._worked = 0.0
         self._ended = False
         self._problem = ""
+        self.on_picture = None  # set by the service: takes the number of a step and a picture
 
     def start(self) -> None:
         for follow in (self._follow_screen, self._follow_log) if self._desk is None else (self._follow_screen,):
@@ -148,6 +149,10 @@ class Watch:
     def show_terminals(self, windows: list[dict] | None) -> bool:
         """Put what the ZorvakOS terminal shows in the live copy of the screen."""
         return self._tell_watcher({"terminals": windows or []})
+
+    def take_picture(self, step: int) -> None:
+        """Ask for a picture of the screen for the timeline; it comes a moment later, or not at all."""
+        self._tell_watcher({"picture": step})
 
     def _tell_watcher(self, message: dict) -> bool:
         watcher = self._watcher
@@ -197,6 +202,8 @@ class Watch:
                     self._save_screen(message["screen"])
                 elif "windows_programs" in message:
                     self._look_into(message["windows_programs"])
+                elif "picture" in message:
+                    self.on_picture(message["picture"], message["jpeg"])
                 elif "note" in message:
                     self._note(message["note"])
         finally:
@@ -205,6 +212,10 @@ class Watch:
             self._save_screen("")
             for look in self._looks.values():
                 self._processes.end(look)
+
+    @property
+    def screen_file(self) -> Path:
+        return self.news.file(self._screen_file)
 
     def _save_screen(self, text: str) -> None:
         file = self.news.file(f"{self._screen_file}.new")

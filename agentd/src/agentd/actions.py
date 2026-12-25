@@ -4,9 +4,11 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, apps.py the terminal and editor that people see, files.py
-the file manager, machine.py the layers under the desktop, work.py what makes
-agents need fewer steps, and teams.py several agents at once.
+web.py the browser, memory.py what agents remember, timeline.py the time machine, apps.py
+the terminal and editor that people see, files.py the file manager, approvals.py what
+agents have to ask a person first, phone.py the paired phones, machine.py the layers
+under the desktop, models.py open AI models, work.py what makes agents need fewer steps,
+and teams.py several agents at once.
 """
 
 import base64
@@ -18,16 +20,22 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from .approvals import PermissionActions
 from .apps import AppActions
 from .base import ActionError, PerDesktop, system
-from .desktop import current_desk, find_desktop
+from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
+from .memory import MemoryActions
+from .models import ModelActions
+from .phone import PhoneActions
 from .processes import environment
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .store import StoreActions
 from .teams import TeamActions
+from .timeline import TimelineActions
+from .way_back import plan
 from .web import WebActions
 from .windows_apps import programs_in, proton_env
 from .work import WorkActions
@@ -36,15 +44,22 @@ PREFIXES = ".local/share/agentd/prefixes"
 BACKGROUND = "/usr/libexec/zorvak-background"
 
 # May run while agents are stopped, but only when asked for on the command line.
-OWNER_ACTIONS = {"undo", "restore", "resume"}
-# What the Settings and Store apps ask to show their pages.
-APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "status", "log", "restore_points", "boot_status"}  # fmt: skip
-ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
+OWNER_ACTIONS = {"undo", "restore", "resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair",
+                 "phone_remove", "timeline_go_back", "timeline_settings", "timeline_clear"}  # fmt: skip
+# Never for agents.
+OWNER_ONLY = {"resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair", "phone_remove"}
+# What our own apps ask to show their pages.
+APP_LOOKS = {"phone_show", "setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
+             "app_progress", "background_show", "memory_find", "model_list", "status", "log", "restore_points", "boot_status",
+             "permission_show", "approval_list", "timeline_list", "timeline_show", "timeline_picture",
+             "timeline_preview", "timeline_status"}  # fmt: skip
+ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", "approval_list", "phone_show",
+                  "timeline_list", "timeline_show", "timeline_picture", "timeline_preview", "timeline_status"}  # fmt: skip
 
 
 class Actions(
-    MachineActions, WorkActions, TeamActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, TeamActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
+    MemoryActions, PermissionActions, PhoneActions, TimelineActions, ModelActions,
 ):  # fmt: skip
     _screen = PerDesktop(lambda actions: Screen(actions._processes))
 
@@ -176,8 +191,8 @@ class Actions(
         self._check_free(folder)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
-        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton)
-        self._later_kept()
+        self._history.goes_on(self._id)
+        started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton, self._history.finished)
         return {**started, "c_drive": str(folder / "drive_c")}
 
     @staticmethod
@@ -287,7 +302,7 @@ class Actions(
 
     def setting_set(self, file: str, group: str, key: str, value: str) -> str:
         """Change a KDE setting. Some programs only notice after a restart. Can be undone."""
-        path = Path(file) if file.startswith("/") else find_desktop().home / ".config" / file
+        path = Path(file) if file.startswith("/") else self._person_desktop().home / ".config" / file
         self._keep(f"set {file} {key}", [path])
         self._as_desktop_user(
             "kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, "--", value
@@ -319,7 +334,7 @@ class Actions(
         return self.background_set(now["default"], now["default_lock"])
 
     def _as_desktop_user(self, *command: str) -> str:
-        desktop = find_desktop()
+        desktop = self._person_desktop()  # settings and backgrounds are not those of a hidden desktop
         result = self._processes.run(list(command), user=desktop.user, env=desktop.env, timeout=30)
         if result["exit_code"] != 0:
             raise ActionError(result["stderr"].strip() or f"{command[0]} failed")
@@ -387,37 +402,44 @@ class Actions(
 
     def restore_points(self) -> list[dict]:
         """List what can be undone, newest first."""
+        self._history.settle()
         return self._undo.records()
 
     def undo(self, steps: int = 1) -> list[str]:
         """Undo the latest actions, newest first.
 
-        Undoing a command or a Windows program puts home folders and /etc back
-        to how they were before it, so it also reverts anything you changed
-        there since. A restore point is made first, so restore can reverse it.
+        Undoing a command puts back the files it changed in home folders and
+        /etc. Files that somebody changed since stay as they are, and the
+        answer names them. timeline_go_back goes back further.
 
-        While several agents work, each undoes only its own actions, and of a
-        command only the files that nobody else changed since; the answer
-        names those left alone. The owner's undo takes the latest of everyone.
+        While several agents work at once, each undoes only its own actions.
+        The owner's undo takes the latest of everyone.
         """
-        pending = [r for r in self._undo.records() if self._may_undo(r)][:steps]
+        pending = [r for r in self._undo.records() if not r["undone"] and not r.get("safety") and self._is_own(r.get("desk", ""))][:steps]
         if not pending:
             raise ActionError("There is nothing to undo")
+        self._history.settle()
+        numbers = [r["id"] for r in pending]
         self._safety_checkpoint("before undo")
+        if all(self._history.knows(n) for n in numbers):
+            return self._undo_known(pending)
         done = []
         for record in pending:
-            left_alone = self._put_back(record)
+            self._put_back(record)
             self._undo.mark_undone(record["id"])
-            done.append(f"{record['id']}: {record['label']}{_left_alone(left_alone)}")
+            done.append(f"{record['id']}: {record['label']}")
         return done
 
-    def _may_undo(self, record: dict) -> bool:
-        if record["undone"] or record.get("safety"):
-            return False
-        desk, caller = current_desk(), self._current.caller
-        if desk is None and caller["via"] in ("cli", "app") and caller["agent"] == "owner":
-            return True
-        return record.get("desk", "") == (desk.name if desk is not None else "")
+    def _undo_known(self, records: list[dict]) -> list[str]:
+        """Take back exactly what these steps changed."""
+        made = plan(self._history, sorted((self._history.step(r["id"]) for r in records), key=lambda s: s["id"]))
+        outcome = self._carry_out(made, "with undo")
+        for record in records:
+            self._undo.mark_undone(record["id"])
+        lines = [f"{r['id']}: {r['label']}" for r in records]
+        lines += [f"Not changed: {k.get('path') or k['setting']}. {k['why']}" for k in outcome.get("kept", [])]
+        lines += [f"Failed: {problem}" for problem in outcome.get("problems", [])]
+        return lines
 
     def restore(self, action_id: int) -> str:
         """Put home folders and /etc back to a restore point. A new one is made first."""
@@ -431,28 +453,29 @@ class Actions(
     def _safety_checkpoint(self, label: str) -> None:
         self._undo.checkpoint(self._id, label, safety=True)
 
-    def _put_back(self, record: dict, whole: bool = False) -> list[str]:
-        """Answers with the files that were left alone, because someone else changed them too."""
+    def _put_back(self, record: dict, whole: bool = False) -> None:
         if record["kind"] == "reverse":
-            self._current.reversing = True
+            self._current.collecting = []
             try:
                 getattr(self, record["action"])(**record["args"])
             finally:
-                self._current.reversing = False
-            return []
-        left_alone = []
+                self._current.collecting = None
+            return
         if record["kind"] == "checkpoint" and not whole and self._undo.is_shared(record):
-            left_alone = self._undo.restore_own(record)
-            covered = record["covers"]
-        else:
-            covered = self._undo.restore(record)
-        units_changed = any(path.startswith("/etc/systemd/") for path in covered)
-        if (record["kind"] == "checkpoint" or units_changed) and Path("/run/systemd/system").is_dir():
+            raise ActionError(
+                f"Others worked since action {record['id']}, and what it changed cannot be told from what they did. "
+                f"'restore {record['id']}' puts everything back to before it, also their work"
+            )
+        covered = self._undo.restore(record)
+        self._notice_etc(["/etc/systemd/"] if record["kind"] == "checkpoint" else covered)
+
+    @staticmethod
+    def _notice_etc(changed: list[str]) -> None:
+        if any(p.startswith(("/etc/systemd/", "/etc/NetworkManager/")) for p in changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
                 if shutil.which(command[0]):
                     subprocess.run(command, capture_output=True)
-        return left_alone
 
     def stop(self, desk: str = "") -> str:
         """Stop every agent and everything they started, until the owner resumes.
@@ -463,6 +486,7 @@ class Actions(
             self._stop_desk(desk)
             return f"The agent on {desk} is stopped"
         self._processes.stop_all()
+        self._approvals.forget()
         return "Agents are stopped"
 
     def resume(self, desk: str = "") -> str:
@@ -471,13 +495,6 @@ class Actions(
             raise ActionError(f"No agent on {desk} is stopped")
         self._processes.resume(desk)
         return "Agents can work again"
-
-
-def _left_alone(paths: list[str]) -> str:
-    if not paths:
-        return ""
-    more = f" and {len(paths) - 10} more" if len(paths) > 10 else ""
-    return f". Left alone, because someone else changed them too: {', '.join(paths[:10])}{more}"
 
 
 def _service_state(name: str, operation: str) -> str:
@@ -490,7 +507,8 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions, TeamActions)  # fmt: skip
+                      WorkActions, TeamActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions,
+                      ModelActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

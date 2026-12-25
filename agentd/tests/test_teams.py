@@ -146,11 +146,10 @@ def test_undo_of_file_actions_is_per_desktop(on, call, home):
     with pytest.raises(AgentdError, match="nothing to undo"):
         on("a", "undo")
     on("a", "file_write", path=f"{home}/b.txt", content="changed by a")
-    with pytest.raises(AgentdError, match="a changed .*b.txt since"):
-        on("b", "undo")
+    assert "changed" in on("b", "undo")[1]
+    assert (home / "b.txt").read_text() == "changed by a"
     on("a", "undo")
-    on("b", "undo")
-    assert [p.name for p in home.glob("*.txt")] == ["c.txt"]
+    assert (home / "b.txt").read_text() == "b"
 
 
 @needs_btrfs
@@ -163,8 +162,8 @@ def test_undo_of_a_command_leaves_the_work_of_others(on, home):
 
     run("a", "echo a > a.txt; echo a > old; mkdir -p made/deep; echo a >> shared; echo x > made/x")
     run("b", "echo b > b.txt; echo b >> shared; echo b > made/b")
-    [done] = on("a", "undo")
-    assert "shared" in done
+    _, *kept = on("a", "undo")
+    assert [line.partition(". ")[0].rpartition("/")[2] for line in kept] == ["made", "shared"]
     assert not (home / "a.txt").exists() and (home / "old").read_text() == "old"
     assert (home / "b.txt").read_text() == "b\n" and (home / "made/b").exists() and not (home / "made/deep").exists()
     assert (home / "shared").read_text() == "starta\nb\n"
@@ -184,9 +183,56 @@ def test_undo_tells_commands_apart_that_ran_at_the_same_time(on, home):
         list(pool.map(run, ("a", "b")))
     said = on("a", "undo")
     left = sorted(p.name for p in home.glob("[ab]?"))
-    # Whatever both snapshots saw change is left alone, and said so; nothing of the other is ever lost.
     assert [n for n in left if n[0] == "b"] == ["b1", "b2", "b3", "b4"]
-    assert all(n in said[0] for n in left if n[0] == "a")
+    if "AGENTD_TEST_CGROUP" in os.environ:
+        assert len(said) == 1 and left == ["b1", "b2", "b3", "b4"]
+    # Without a control group for each nobody can tell them apart. Then the files stay, and the answer names them.
+    assert all(any(f"/{n}." in line for line in said) for n in left if n[0] == "a")
+
+
+@needs_btrfs
+@needs_cgroup
+def test_undo_while_another_agent_still_works(on, home):
+    on("b", "job_start", command=f"cd {home}; for n in 1 2 3 4 5 6 7 8; do echo b >> both; echo b > b$n; sleep 0.2; done", user=USER)
+    on("a", "shell_run", command="echo a >> both; echo a > a1; sleep 0.5", user=USER, cwd=str(home))
+    _, *kept = on("a", "undo")
+    assert not (home / "a1").exists()
+    assert [line.partition(". ")[0].rpartition("/")[2] for line in kept] == ["both"]
+    until(lambda: (home / "b8").exists())
+    assert (home / "both").read_text().count("b") == 8
+
+
+def test_an_agent_goes_back_only_through_its_own_steps(on, call, home):
+    on("a", "file_write", path=f"{home}/a.txt", content="a")
+    on("b", "file_write", path=f"{home}/b.txt", content="b")
+    [first, second] = [s["step"] for s in call("timeline_list", only_changes=True)["steps"]][::-1]
+    with pytest.raises(AgentdError, match="another agent"):
+        on("a", "timeline_go_back", step=second, only=True)
+    on("b", "timeline_go_back", step=first)
+    assert [p.name for p in home.glob("*.txt")] == ["a.txt"]
+    send("timeline_go_back", {"step": first}, agent="owner", via="cli")
+    assert not list(home.glob("*.txt"))
+
+
+def test_the_person_is_asked_about_steps_on_a_hidden_desktop(on, call, home, server):
+    call("permission_set", level="ask_all", via="cli")
+    with ThreadPoolExecutor() as pool:
+        step = pool.submit(on, "a", "file_write", path=f"{home}/a.txt", content="a")
+        [question] = until(server.service.approvals.open)
+        assert not (home / "a.txt").exists()
+        call("approval_answer", number=question["id"], answer="yes", via="cli")
+        step.result()
+    assert (home / "a.txt").exists()
+
+
+def test_pictures_for_the_timeline_are_of_the_desktop_of_the_step(on, server, monkeypatch):
+    on("a", "shell_run", command="true")
+    taken = []
+    monkeypatch.setattr(watch.Watch, "take_picture", lambda self, step: taken.append((self, step)))
+    server.service.history._ask_picture(7, "a")
+    server.service.history._ask_picture(8, "")
+    server.service.history._ask_picture(9, "closed-already")
+    assert [step for _, step in taken] == [7, 8] and taken[0][0] is not taken[1][0] is server.service.watch
 
 
 def test_the_owner_stops_one_agent(on, call, home, server):

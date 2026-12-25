@@ -9,7 +9,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .config import Config
-from .desktop import current_desk, find_desktop
+from .desktop import Desktop, current_desk, find_desktop, on
+from .feed import OWNER
+from .hiding import redact
+from .history import History
 from .journal import Journal
 from .processes import Processes
 from .undo import UndoStore
@@ -62,6 +65,7 @@ class Base:
         self._journal = journal
         self._processes = processes
         self._undo = UndoStore(config)
+        self._history = History(config, self._undo, processes)
         self._current = threading.local()
         self._news = None  # set by the service: what happens on this computer
         self._parts: dict[str, object] = {}  # of the person's desktop, see PerDesktop
@@ -77,6 +81,17 @@ class Base:
         desk = current_desk()
         return self._person_watch if desk is None else desk.watch
 
+    def _is_own(self, desk: str) -> bool:
+        """Whether who asks now may take back what was done on this desktop: the owner all of it, an agent its own.
+
+        What was done on a hidden desktop that has closed belongs to those on the person's.
+        """
+        here, caller = current_desk(), self._current.caller
+        if here is not None:
+            return desk == here.name
+        owner = caller["agent"] == OWNER and caller["via"] in ("cli", "app", "phone")
+        return owner or self._desks is None or desk not in {d.name for d in self._desks.open()}
+
     def _follow(self, work: Callable[[], None], pause: float) -> None:
         """Do something again and again beside everything else, for as long as this desktop is there."""
         desk = current_desk()
@@ -89,38 +104,31 @@ class Base:
 
         threading.Thread(target=contextvars.copy_context().run, args=(repeat,), daemon=True).start()
 
-    # While an undo runs an action backwards, that action records nothing itself.
+    # While an undo runs an action backwards, that action makes no restore point
+    # of its own. How to reverse it again becomes part of the undo.
 
     @property
     def _reversing(self) -> bool:
-        return getattr(self._current, "reversing", False)
+        return getattr(self._current, "collecting", None) is not None
 
     def _checkpoint(self, label: str) -> None:
         if not self._reversing:
-            self._undo.checkpoint(self._id, label)
-            self._current.keep_end = True
-
-    def _later_kept(self) -> None:
-        """What this action started goes on after it, so its end is not the end of its changes."""
-        self._current.keep_end = False
-
-    def _step_ended(self) -> None:
-        """Called by the service after each action."""
-        if getattr(self._current, "keep_end", False):
-            self._current.keep_end = False
-            self._undo.finish(self._id)
+            self._history.changing(self._id)
+            self._undo.checkpoint(self._id, redact(label))
 
     def _keep(self, label: str, paths: list[Path]) -> None:
         if not self._reversing:
-            self._undo.save_paths(self._id, label, paths)
+            self._undo.save_paths(self._id, redact(label), paths)
 
     def _reversible(self, label: str, action: str, **args) -> None:
-        if not self._reversing:
-            self._undo.save_reverse(self._id, label, action, args)
+        if self._reversing:
+            self._current.collecting.append({"action": action, "args": args, "label": redact(label)})
+        else:
+            self._undo.save_reverse(self._id, redact(label), action, args)
 
     def _path(self, path: str) -> Path:
         if path == "~" or path.startswith("~/"):
-            path = str(find_desktop().home) + path[1:]
+            path = str(self._person_desktop().home) + path[1:]
         if not path.startswith("/"):
             raise ActionError(f"Use a full path that starts with / or ~/, not {path!r}")
         return Path(os.path.normpath(path))
@@ -131,7 +139,17 @@ class Base:
             raise ActionError(f"{target} is too broad for a file action; use shell_run")
         return target
 
-    def _open_in_desktop(self, command: list[str], env: dict | None = None) -> dict:
+    @staticmethod
+    def _person_desktop() -> Desktop:
+        """For what is the person's, wherever the agent works: settings, and their home folder."""
+        try:
+            with on(None):
+                return find_desktop()
+        except RuntimeError:  # nobody is signed in, but a hidden desktop is someone's too
+            return find_desktop()
+
+    def _open_in_desktop(self, command: list[str], env: dict | None = None, ended=None) -> dict:
+        """Ended is called with the number of this step once the program has closed."""
         desktop = find_desktop()
         logs = self._config.state / "apps"
         logs.mkdir(exist_ok=True, mode=0o700)
@@ -141,6 +159,9 @@ class Base:
                 command, user=desktop.user, env={**desktop.env, **(env or {})},
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             )  # fmt: skip
+        if ended is not None:
+            number = self._id
+            threading.Thread(target=lambda: (child.wait(), ended(number)), daemon=True).start()
         time.sleep(1)
         if child.poll() not in (None, 0):
             raise ActionError(f"It closed with an error: {log.read_text(errors='replace')[-2000:]}")

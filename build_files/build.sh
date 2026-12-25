@@ -71,13 +71,20 @@ set -x
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
 
-# The Settings and Store apps, built in the Containerfile. The check starts them
+# The Settings, Store and Time machine apps, built in the Containerfile. The check starts them
 # far enough to see that this system has the libraries they were built with.
 # icoutils takes the icons out of Windows programs.
 packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
 cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
+zorvak-timeline --check
+
+# Runs open AI models, once someone chooses one. No model is built in.
+cp -R /ctx/zorvak-llama /usr/libexec/zorvak-llama
+/usr/libexec/zorvak-llama/llama-server --version
+/usr/libexec/zorvak-llama/llama-server --list-devices
+chmod 0755 /usr/libexec/zorvak-model
 
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its
@@ -120,7 +127,7 @@ ls /etc/skel/.config/autostart /etc/xdg/autostart || true
 
 chmod 0755 /usr/bin/zorvak-browser
 chmod 0644 /etc/profile.d/zorvak-agents.sh /etc/codex/config.toml /etc/gemini-cli/settings.json
-ln -s /usr/libexec/agentd/bin/aictl /usr/libexec/agentd/bin/agentd-mcp /usr/bin/
+ln -s /usr/libexec/agentd/bin/aictl /usr/libexec/agentd/bin/agentd-mcp /usr/libexec/agentd/bin/zorvak-agent /usr/bin/
 
 systemctl enable agentd.service zorvak-home.service
 

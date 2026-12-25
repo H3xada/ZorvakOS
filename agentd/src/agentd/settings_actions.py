@@ -78,8 +78,8 @@ class SettingsActions(Base):
 
     def setting_show(self, page: str = "look") -> dict:
         """Open the ZorvakOS Settings app for the person at the screen, at a page such as sound or network."""
-        if page not in [*PAGES, "agents"]:
-            raise ActionError(f"There is no page {page!r}, only: {', '.join(PAGES)}, agents")
+        if page not in [*PAGES, "agents", "memory"]:
+            raise ActionError(f"There is no page {page!r}, only: {', '.join(PAGES)}, agents, memory")
         return self._open_in_desktop([SETTINGS_APP, page])
 
     def network_wifi_list(self) -> list[dict]:

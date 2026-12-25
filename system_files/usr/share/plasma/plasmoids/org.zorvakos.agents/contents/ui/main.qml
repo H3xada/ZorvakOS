@@ -13,11 +13,19 @@ PlasmoidItem {
     readonly property string headline: !agents.connected ? i18n("No connection") : agents.stopped ? i18n("Agents are stopped") : who || i18n("No agent is working")
 
     property string problem: ""
+    property int lastAsked: 0
 
     AgentFeed {
         id: agents
         onFailed: (action, reason) => root.problem = reason
         onDone: root.problem = ""
+        // The panel opens by itself when an agent waits for an answer.
+        onChanged: {
+            const newest = agents.asking.reduce((last, question) => Math.max(last, question.id), 0);
+            if (newest > root.lastAsked && !root.onDesktop)
+                root.expanded = true;
+            root.lastAsked = newest;
+        }
     }
 
     Plasmoid.icon: "zorvakos"
@@ -52,7 +60,7 @@ PlasmoidItem {
                 border.color: agents.stopped ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
             }
             Text {
-                text: agents.stopped ? i18n("Stopped") : root.who || i18n("Agents")
+                text: agents.stopped ? i18n("Stopped") : agents.asking.length > 0 ? i18n("Asks you") : root.who || i18n("Agents")
                 color: agents.working.length > 0 || agents.stopped ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
