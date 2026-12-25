@@ -44,6 +44,7 @@ LATEST = 0.8  # but no later than this while it keeps changing
 RECHECK = 10  # for programs that change without saying so
 WORKING = 120  # an agent counts as working this long after its last action
 PIXEL_PAUSE = 0.5
+ANSWER = 800  # milliseconds that a program gets for each answer, also right after its start
 FEW = 4  # a window with fewer readable controls is also read from its pixels
 CANVAS = {"canvas", "drawing area", "image", "video", "animation"}
 CANVAS_SHARE = 0.25  # of its window, from which a drawing is read from its pixels
@@ -98,7 +99,7 @@ TEACH_SCRIPT = """
 var timer = new QTimer();
 timer.singleShot = true;
 timer.interval = 8;
-function tell() { callDBus("SERVICE", "/", "SERVICE", "Mouse", workspace.cursorPos.x, workspace.cursorPos.y); }
+function tell() { callDBus("SERVICE", "/", "SERVICE", "Mouse", workspace.cursorPos.x, workspace.cursorPos.y, Date.now()); }
 timer.timeout.connect(tell);
 workspace.cursorPosChanged.connect(function () { if (!timer.active) timer.start(); });
 tell();
@@ -322,6 +323,7 @@ class Watcher(dbus.service.Object):
         self._dirty = True
         self._read_at = self._took = 0.0
         self._programs: dict[str, list[Control]] = {}
+        self._described: dict[str, list[Control]] = {}
         self._text = self._asked_for = None
         self._agent_at = 0.0
         self._remember: int | None = None  # the step that a picture is wanted of
@@ -330,9 +332,9 @@ class Watcher(dbus.service.Object):
         self._input = b""
         self._learner = Learner(lambda event: say({"taught": event}), whole_text)
 
-    @dbus.service.method(SERVICE, in_signature="dd")
-    def Mouse(self, x: float, y: float) -> None:  # noqa: N802 - D-Bus method name
-        self._learner.moved(float(x), float(y))
+    @dbus.service.method(SERVICE, in_signature="ddd")
+    def Mouse(self, x: float, y: float, at: float) -> None:  # noqa: N802 - D-Bus method name
+        self._learner.moved(float(x), float(y), float(at) / 1000)
 
     def _teach(self, message: dict) -> None:
         """What agentd passes on from the mouse and keyboard while the person teaches."""
@@ -348,7 +350,7 @@ class Watcher(dbus.service.Object):
                 say({"taught": {"did": "end"}})
         elif self._learner.on and not is_locked(self._bus):
             if "button" in message:
-                self._learner.button(message["button"], message["down"])
+                self._learner.button(message["button"], message["down"], message["at"])
             elif "typing" in message:
                 self._learner.typing()
                 self.touch()
@@ -434,7 +436,16 @@ class Watcher(dbus.service.Object):
 
     def look(self) -> None:
         windows = list(self.windows.values())
-        described = controls.describing("", False, windows)
+        busy: set[int] = set()
+        described = controls.describing("", False, windows, busy=busy)
+        if busy:
+            # What a program showed before it got busy is most likely still there. It is asked again soon.
+            theirs = {w["id"] for w in windows if w["pid"] in busy}
+            for name, found in self._described.items():
+                if kept := [c for c in found if c.window in theirs]:
+                    described.setdefault(name, []).extend(kept)
+            self.touch()
+        self._described = described
         folders = {w["pid"] for w in windows if ours(w) and is_windows_program(w["pid"])}
         if folders != self._asked_for:
             self._asked_for = folders
@@ -670,6 +681,7 @@ def main() -> None:
     bus = dbus.SessionBus()
     bus.call_on_disconnection(lambda _: _loop.quit())
     ask_programs_to_describe(bus)
+    Atspi.set_timeout(ANSWER, ANSWER)
     notifications = Notifications(bus) if "AGENTD_DESK" in os.environ else None  # noqa: F841 - it answers while it exists
     watcher = Watcher(bus)
     follow_windows(bus, watcher)

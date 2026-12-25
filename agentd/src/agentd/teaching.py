@@ -24,6 +24,7 @@ from .desktop import find_desktop
 from .hiding import is_secret_name, redact
 
 LONGEST = 1800
+SLOWEST = 10  # seconds, for a slow computer to say what happened last
 INPUT = ["libinput", "debug-events", "--show-keycodes"]
 LINE = re.compile(r"\b(KEYBOARD_KEY|POINTER_BUTTON)\b.*?\b((?:KEY|BTN)_\w+)\s+\(\d+\)\s+(pressed|released)")
 BUTTONS = {"BTN_LEFT": "left", "BTN_RIGHT": "right"}
@@ -191,6 +192,7 @@ class TeachActions(Base):
         self._teaching = False
         self._teach_began = 0.0
         self._teach_lock = threading.RLock()
+        self._teach_told = threading.Event()  # everything that happened until the end was told
         self._listener: subprocess.Popen | None = None
 
     def teach_start(self) -> str:
@@ -220,6 +222,9 @@ class TeachActions(Base):
         return "Teaching is on. Do the task now, then press Done"
 
     def _learn(self, event: dict) -> None:
+        if event.get("did") == "end":
+            self._teach_told.set()
+            return
         with self._teach_lock:
             if self._lesson is not None:
                 self._lesson.add(event)
@@ -241,7 +246,7 @@ class TeachActions(Base):
             if self._lesson is not lesson or not self._teaching:
                 break
             if happened := hands.read(line):
-                self._watch.teach(happened)
+                self._watch.teach({**happened, "at": time.time()})
         listener.kill()
         listener.wait()
 
@@ -303,8 +308,9 @@ class TeachActions(Base):
             self._teaching = False
             listener = self._listener
         listener.kill()
-        self._watch.teach({"on": False})
-        time.sleep(0.6)  # what was typed last is told now
+        self._teach_told.clear()
+        if self._watch.teach({"on": False}):
+            self._teach_told.wait(SLOWEST)  # what was typed last is told now
         self._news.add("The person finished teaching", "teach")
 
     def teach_stop(self) -> dict:

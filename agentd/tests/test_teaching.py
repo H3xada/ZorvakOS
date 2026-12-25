@@ -1,5 +1,8 @@
 import json
+import subprocess
 import sys
+import threading
+import time
 import types
 
 import pytest
@@ -95,6 +98,27 @@ def test_agents_cannot_start_it_and_the_person_decides_what_is_kept(call, server
     assert call("teach_status")["steps"] == []
 
 
+def test_nothing_that_is_told_late_is_missed(server):
+    """A slow computer says what was typed last only a while after the end."""
+    actions = server.service.actions
+    lesson = actions._lesson = Lesson("")
+
+    def tell(message):
+        def later():
+            time.sleep(1)
+            actions._learn(event("fill", name="Customer", text="Ann", submit=False))
+            actions._learn({"did": "end"})
+
+        threading.Thread(target=later).start()
+        return True
+
+    actions._watch.teach = tell
+    actions._teaching, actions._listener = True, subprocess.Popen(["sleep", "60"])
+    actions._end_teaching(lesson)
+    actions._listener.wait()
+    assert lesson.steps[-1]["args"]["text"] == "Ann"
+
+
 # What is under the mouse. The modules that need a desktop are replaced.
 
 
@@ -171,6 +195,17 @@ def test_a_press_is_the_button_and_not_the_word_on_it(lesson):
     assert lesson.told[-1]["did"] == "drag"
 
 
+def test_a_press_that_is_told_late_is_what_was_there_then(lesson):
+    learner = lesson.learner
+    learner.moved(35, 88)
+    pressed = time.time()
+    learner.see({}, {**learner._windows})  # the press changed everything before anyone heard of it
+    learner.moved(300, 200)
+    learner.button("left", True, pressed)
+    learner.button("left", False, pressed)
+    assert (lesson.told[-1]["did"], lesson.told[-1]["name"]) == ("press", "OK")
+
+
 def test_text_is_read_from_its_field_and_passwords_never_are(lesson):
     lesson.click(120, 15)
     lesson.see("name")
@@ -184,6 +219,13 @@ def test_text_is_read_from_its_field_and_passwords_never_are(lesson):
     lesson.learner.key("Return")
     assert [(t["did"], t["name"], t.get("text")) for t in lesson.told] == [("fill", "Name:", "Ann"), ("password", "Pin", None)]
     assert "1234" not in repr(lesson.told) and lesson.told[-1]["submit"]
+
+
+def test_a_field_that_is_named_after_its_text_is_found_again(pointing):
+    assert pointing.without_text("Untitled (hi)", "hi") == "Untitled"
+    assert pointing.without_text("Untitled (Dear Ann, all…)", "Dear Ann, all is\nwell") == "Untitled"
+    assert pointing.without_text("Phone (work)", "123") == "Phone (work)"
+    assert pointing.without_text("Dear Ann", "Dear Ann") == ""
 
 
 def test_a_dialog_that_closes_keeps_the_text_that_was_read_last(lesson):
