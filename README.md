@@ -60,7 +60,29 @@ These are Anthropic's numbers, not ours. How many tokens ZorvakOS saves **has no
 | **Settings** | **Store** |
 | <img src="docs/images/settings.png" width="400" alt="Settings app open on the Look page, with colors and backgrounds"> | <img src="docs/images/store.png" width="400" alt="Store app listing Linux and Windows programs with Install buttons"> |
 
+| **Agent home** | **Teach by showing** |
+| <img src="docs/images/agent-home.png" width="400" alt="Agent home with a box for what you want done, a Speak button and a Start button"> | <img src="docs/images/teach.png" width="400" alt="Skills app listing the steps it learned while someone did a task once"> |
+
+<p align="center">
+  <img src="docs/images/phone.png" width="840" alt="Four views of the phone page: quiet, an agent asking before it deletes a file, a list of what agents did, and stopped">
+</p>
+<p align="center"><sub>The page for your phone, with made-up example tasks.</sub></p>
+
 These are real pictures from test sessions.
+
+## What you can do with agents
+
+| | |
+| --- | --- |
+| **[Say what you want](docs/programs.md#agent-home)** | Type or speak a task. Claude does it with your own account, or a free open model on your computer. |
+| **[Use open models](docs/agents.md#open-models)** | Run AI on your own computer, so what you ask stays there. |
+| **[Let several work at once](docs/agents.md#several-agents-at-once)** | Each gets its own hidden desktop, so you can keep using yours. |
+| **[Teach by showing](docs/skills.md#teach-by-showing)** | Do a task once, and the computer can repeat it. |
+| **[Automate](docs/skills.md#automations)** | Run a task every morning, or for each new file. |
+| **[Share what they remember](docs/agents.md#shared-memory)** | Tell one agent what you prefer, and the others know it too. |
+| **[Go back in time](docs/safety.md#the-time-machine)** | Replay what agents did, and go back to before any step. |
+| **[Be asked first](docs/safety.md#being-asked-first)** | Agents can ask you before they pay, delete or use passwords. This is off until you turn it on. |
+| **[Use your phone](docs/safety.md#your-phone)** | Watch agents, answer them or stop them from your phone. |
 
 ## What works today
 
@@ -90,13 +112,12 @@ The first time you sign in to ZorvakOS, **Agent home** opens. Press Meta + A to 
 2. Type what you want done, such as "install Firefox and open it", and press **Start**.
 3. Watch the agent work in its own window.
 
-This is new and still being tested. Claude Code, Codex and Gemini CLI also work from a terminal: install one and
-start it as usual, and it finds the computer's tools by itself.
+You can also open a terminal and start Claude Code, Codex or Gemini CLI as usual. It finds the computer's tools
+by itself.
 
-**Without an account:** open **ZorvakOS Agent** from the menu to use an open AI model that runs on your own
-computer, or on a server you choose. Four models did small tasks with files, programs and services in a
-[test](docs/agents.md#how-well-they-did). Using the screen and the browser with them is not tested yet. See
-[open models](docs/agents.md#open-models).
+> [!TIP]
+> Small open models make more mistakes, and some obeyed orders hidden in a text they read. Let them
+> [ask before each change](docs/agents.md#open-models), as they do unless you turn it off.
 
 You can use the same tools yourself:
 
