@@ -190,7 +190,7 @@ class TimelineActions(Base):
             finally:
                 self._current.collecting = None
             collected += [{**r, "of": reverse["of"]} for r in found]
-        self._notice_etc([c.path for c in changes])
+        self._notice_files([c.path for c in changes])
         moved = {c.path for c in changes}
         untouched = failed_steps | self._untouched(made, moved)
         marks = mark(self._history, made.steps, own, untouched)

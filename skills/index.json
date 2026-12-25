@@ -1,0 +1,86 @@
+{
+ "skills": [
+  {
+   "name": "back-up-folder",
+   "description": "Packs a folder into one dated file somewhere else, such as a USB drive, and keeps the newest seven. Use it every evening for the folders that matter.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "full",
+   "runs_by_itself": true,
+   "digest": "88a4d97cca5f320985fe207ebb9a175e414d1772b0ac2557cb46771949dc80da",
+   "files": [
+    "SKILL.md",
+    "steps.yaml"
+   ]
+  },
+  {
+   "name": "computer-check",
+   "description": "Finds out how this computer is doing and what needs attention: space, memory, failed services, errors since the start, updates. Use it when something is slow or odd, or once a week.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "full",
+   "runs_by_itself": false,
+   "digest": "d3a398227bf6803ab21216a41ff6f0e1a03bf63f2dfb05bf9adb06a066f0df8c",
+   "files": [
+    "SKILL.md"
+   ]
+  },
+  {
+   "name": "file-away",
+   "description": "Moves a file into a folder for the month it came in, such as Invoices/2026-12. Use it as an automation, for new files in Downloads for example.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "some",
+   "runs_by_itself": true,
+   "digest": "c7260678f3ebd424e7797861e21cc5b268a0727a3821b10e26533927f885ce58",
+   "files": [
+    "SKILL.md",
+    "steps.yaml"
+   ]
+  },
+  {
+   "name": "free-up-disk",
+   "description": "Deletes what this computer can do without: things in the trash for over 30 days, old system logs, and parts of removed programs. Use it when the disk is nearly full.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "full",
+   "runs_by_itself": true,
+   "digest": "e0ceb2286f2a6f7eb64330da585e13799e4e35aa44ce3469c3da1a7674246f59",
+   "files": [
+    "SKILL.md",
+    "steps.yaml"
+   ]
+  },
+  {
+   "name": "morning-briefing",
+   "description": "Writes a short page for the start of the day: weather, news on what you follow, and how the computer is doing. Use it every morning as an automation.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "full",
+   "runs_by_itself": false,
+   "digest": "9359e6306c99d7cb88847766d76f6085c7ad053a282c4ca910f1de71fab0b650",
+   "files": [
+    "SKILL.md"
+   ]
+  },
+  {
+   "name": "tidy-folder",
+   "description": "Sorts the loose files of a folder into Pictures, Documents, Music, Videos, Programs and Archives inside it. Use it when Downloads or the desktop is full.",
+   "author": "ZorvakOS",
+   "version": "1.0",
+   "license": "Apache-2.0",
+   "level": "full",
+   "runs_by_itself": true,
+   "digest": "2cbf430383d8b789cd5adcc5915be1ec301eb206f8f62ccd5d3c5fb98f0ce4e1",
+   "files": [
+    "SKILL.md",
+    "steps.yaml"
+   ]
+  }
+ ]
+}

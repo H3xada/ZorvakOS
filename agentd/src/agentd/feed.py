@@ -63,11 +63,24 @@ WORDS = {
     "system_update": ("Updating the system", "Updated the system", ""),
     "system_power": ("Turning off or restarting", "Turned off or restarted", ""),
     "person_ask": ("Asking you:", "Asked you:", "question"),
+    "wait_for": ("Waiting for", "Waited for", "target"),
+    "app_bring": ("Opening", "Opened", "app"),
+    "screen_press_with": ("Pressing", "Pressed", "name"),
+    "skill_run": ("Doing", "Did", "name"),
+    "skill_save": ("Learning", "Learned", "name"),
+    "skill_remove": ("Forgetting", "Forgot", "name"),
+    "skill_install": ("Installing the skill", "Installed the skill", "source"),
+    "skill_suggest": ("Suggesting a skill", "Suggested a skill", ""),
+    "automation_add": ("Adding the automation", "Added the automation", "name"),
+    "automation_switch": ("Switching the automation", "Switched the automation", "name"),
+    "automation_remove": ("Removing the automation", "Removed the automation", "name"),
+    "automation_run": ("Starting the automation", "Started the automation", "name"),
+    "task_run": ("Doing by itself:", "Did by itself:", "task"),
     "undo": ("Undoing", "Undid the latest change", ""),
     "timeline_go_back": ("Going back to before step", "Went back to before step", "step"),
     "timeline_clear": ("Clearing the timeline", "Cleared the timeline", ""),
 }  # fmt: skip
-HANDS = {f"screen_{name}" for name in ("press", "fill", "click", "drag", "scroll", "type", "key")}
+HANDS = {f"screen_{name}" for name in ("press", "press_with", "fill", "click", "drag", "scroll", "type", "key")}
 PATHS = {"path", "source"}
 # Steps that hold other steps, or say nothing about the computer.
 UNSAID = {"batch", "wait_for", "status", "log", "restore_points", "find_actions", "events", "overview", "stop", "resume",

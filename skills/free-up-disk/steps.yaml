@@ -1,0 +1,20 @@
+steps:
+  - action: shell_run
+    args:
+      user: "{{person}}"
+      command: |
+        trash=$HOME/.local/share/Trash
+        [ -d "$trash/info" ] || exit 0
+        cd "$trash/info" && find . -maxdepth 1 -name '?*.trashinfo' -mtime +30 -exec sh -c '
+            for info in "$@"; do
+                name=${info#./}
+                rm -rf -- "../files/${name%.trashinfo}" && rm -f -- "$info"
+            done' trash {} +
+  - action: shell_run
+    args:
+      timeout: 1200
+      command: |
+        journalctl --vacuum-time=14d
+        if command -v flatpak > /dev/null; then flatpak uninstall --system --unused --noninteractive; fi
+  - action: shell_run
+    args: {command: df -h --output=avail /var | tail -n 1}

@@ -18,6 +18,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
+| What it does by itself | `skill`, `automation`: keep what was worked out, and do it again at a time or when something happens |
 | What agents remember | `memory`: read, save, correct and forget [notes that all agents share](#shared-memory) |
 | The person | `person_ask`: a yes or no question, on the desktop and on a paired phone |
 | Open AI models | `model`: download, choose, start and remove models that run on this computer |

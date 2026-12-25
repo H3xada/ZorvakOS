@@ -4,10 +4,11 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, memory.py what agents remember, timeline.py the time machine, apps.py
-the terminal and editor that people see, files.py the file manager, approvals.py what
-agents have to ask a person first, phone.py the paired phones, machine.py the layers
-under the desktop, models.py open AI models, and work.py what makes agents need fewer steps.
+web.py the browser, memory.py what agents remember, skills.py, automations.py and
+teaching.py what is done again, timeline.py the time machine, apps.py the terminal and
+editor that people see, files.py the file manager, approvals.py what agents have to ask a
+person first, phone.py the paired phones, machine.py the layers under the desktop,
+models.py open AI models, and work.py what makes agents need fewer steps.
 """
 
 import base64
@@ -21,6 +22,7 @@ from typing import Literal
 
 from .approvals import PermissionActions
 from .apps import AppActions
+from .automations import AutomationActions
 from .base import ActionError, system
 from .desktop import find_desktop
 from .files import FilesActions
@@ -30,7 +32,9 @@ from .models import ModelActions
 from .phone import PhoneActions
 from .screen import Screen
 from .settings_actions import SettingsActions
+from .skills import SkillActions
 from .store import StoreActions
+from .teaching import TeachActions
 from .timeline import TimelineActions
 from .way_back import plan
 from .web import WebActions
@@ -43,20 +47,23 @@ BACKGROUND = "/usr/libexec/zorvak-background"
 # May run while agents are stopped, but only when asked for on the command line.
 OWNER_ACTIONS = {"undo", "restore", "resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair",
                  "phone_remove", "timeline_go_back", "timeline_settings", "timeline_clear"}  # fmt: skip
-# Never for agents.
-OWNER_ONLY = {"resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair", "phone_remove"}
+# Never for agents. Teaching watches the person, and a skill can come from a stranger.
+OWNER_ONLY = {"resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair", "phone_remove",
+              "teach_start", "skill_install"}
 # What our own apps ask to show their pages.
 APP_LOOKS = {"phone_show", "setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
              "app_progress", "background_show", "memory_find", "model_list", "status", "log", "restore_points", "boot_status",
              "permission_show", "approval_list", "timeline_list", "timeline_show", "timeline_picture",
-             "timeline_preview", "timeline_status"}  # fmt: skip
+             "timeline_preview", "timeline_status", "skill_list", "skill_read", "skill_search", "skill_details",
+             "automation_list", "teach_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", "approval_list", "phone_show",
                   "timeline_list", "timeline_show", "timeline_picture", "timeline_preview", "timeline_status"}  # fmt: skip
 
 
 class Actions(
     MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
-    MemoryActions, PermissionActions, PhoneActions, TimelineActions, ModelActions,
+    MemoryActions, PermissionActions, PhoneActions, TimelineActions, ModelActions, SkillActions, AutomationActions,
+    TeachActions,
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -447,10 +454,12 @@ class Actions(
                 self._current.collecting = None
             return
         covered = self._undo.restore(record)
-        self._notice_etc(["/etc/systemd/"] if record["kind"] == "checkpoint" else covered)
+        self._notice_files(["/etc/systemd/"] if record["kind"] == "checkpoint" else covered)
 
-    @staticmethod
-    def _notice_etc(changed: list[str]) -> None:
+    def _notice_files(self, changed: list[str]) -> None:
+        """After going back put these files back."""
+        if any(p.startswith(f"{self._config.skills}/") for p in changed):
+            self._link_skills()
         if any(p.startswith(("/etc/systemd/", "/etc/NetworkManager/")) for p in changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
@@ -480,7 +489,7 @@ def all_actions() -> dict[str, object]:
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
                       WorkActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions,
-                      ModelActions)  # fmt: skip
+                      ModelActions, SkillActions, AutomationActions, TeachActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

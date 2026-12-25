@@ -82,6 +82,11 @@ agent changes shows in the open window right away.
   [Proton](https://github.com/Open-Wine-Components/umu-launcher), and is in the menu like any other. Not every
   Windows program works. The first one also downloads what Proton runs in.
 
+## Skills
+
+What this computer can do by itself: skills it was taught or got from others, and automations that start them.
+Agents and people use the same ones. [Skills and automations](skills.md) says how they work.
+
 ## Terminal and editor
 
 Agents and people work in the same terminal and the same open file, at the same time.

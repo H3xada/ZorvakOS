@@ -71,15 +71,24 @@ set -x
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
 
-# The Settings, Store and Time machine apps and the agent home, built in the Containerfile. The check starts them
+# The Settings, Store, Skills and Time machine apps and the agent home, built in the Containerfile. The check starts them
 # far enough to see that this system has the libraries they were built with.
 # icoutils takes the icons out of Windows programs.
 packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
 cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
+zorvak-skills --check
 zorvak-timeline --check
 zorvak-agent-home --check
+
+# Skills: libinput tells what the person does while they teach one. The skill store's
+# list is read from the repository; this copy is for computers without internet.
+packages libinput-utils libnotify
+command -v libinput notify-send
+mkdir -p /usr/share/zorvakos
+cp -R /ctx/skills /usr/share/zorvakos/skills
+rm /usr/share/zorvakos/skills/make-list.py
 
 # Runs open AI models, once someone chooses one. No model is built in.
 cp -R /ctx/zorvak-llama /usr/libexec/zorvak-llama

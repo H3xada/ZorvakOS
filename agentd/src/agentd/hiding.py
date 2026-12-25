@@ -91,9 +91,9 @@ def hide(action: str, args: dict) -> dict:
             hidden[key] = _field(str(args.get("name", "")), value)
         elif action == "browser_fill" and key == "fields" and isinstance(value, dict):
             hidden[key] = {name: _field(str(name), text) for name, text in value.items()}
-        elif action == "batch" and key == "steps" and isinstance(value, list):
-            hidden[key] = [{**s, "args": hide(str(s.get("action")), s.get("args") or {})} if isinstance(s, dict) else s
-                           for s in value]  # fmt: skip
+        elif action in ("batch", "skill_save") and key == "steps" and isinstance(value, list):
+            hidden[key] = [{**_clean(s), "args": hide(str(s.get("action")), s.get("args") or {})}
+                           if isinstance(s, dict) and "args" in s else _clean(s) for s in value]  # fmt: skip
         else:
             hidden[key] = _clean(value)
     return hidden

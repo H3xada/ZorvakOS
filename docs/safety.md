@@ -83,6 +83,8 @@ used the screen. You can play it like a film, go back to just before any step, o
 - Formatting a disk cannot be undone.
 - Undo does not cover the rest of `/var`, system updates (use `aictl system rollback`), or anything that
   left the computer, such as a sent message.
+- Automations rest while agents are stopped. What a skill may do is shown before you install it, but nothing
+  holds a skill that runs commands to that: it can do anything ([more](skills.md#skills-of-others)).
 - Deleting a [shared memory](agents.md#shared-memory) note does not take it back from a cloud service that an
   agent already sent it to.
 - Installing or removing a program from Flathub runs to its end even when you press stop.

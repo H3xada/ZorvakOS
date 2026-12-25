@@ -1,0 +1,22 @@
+inputs:
+  folder: {about: The folder to tidy, default: ~/Downloads}
+steps:
+  - action: shell_run
+    args:
+      user: "{{person}}"
+      command: |
+        cd -- "$folder" || exit 1
+        move() { # FOLDER ENDING...
+            into=$1
+            shift
+            for ending in "$@"; do
+                find . -maxdepth 1 -type f -mmin +1440 -iname "*.$ending" -print0 |
+                    xargs -0 -r sh -c 'mkdir -p "$0" && mv -vn -t "$0" -- "$@"' "$into"
+            done
+        }
+        move Pictures jpg jpeg png gif webp heic svg
+        move Documents pdf doc docx odt txt md xls xlsx ods csv ppt pptx odp epub
+        move Music mp3 flac ogg wav m4a
+        move Videos mp4 mkv webm mov avi
+        move Programs exe msi appimage deb rpm flatpakref
+        move Archives zip rar 7z tar gz xz zst iso

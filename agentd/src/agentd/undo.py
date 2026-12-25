@@ -48,6 +48,7 @@ class UndoStore:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.snapshots = config.home / SNAPSHOT_DIR
         self._lock = threading.RLock()
+        self.by_itself = lambda: False  # whether an automation is at work, set by Base
         self.pinned: set[int] = set()  # still being compared, see history.py
 
     def home_can_snapshot(self) -> bool:
@@ -66,6 +67,7 @@ class UndoStore:
         return disk.free < min(5 << 30, disk.total // 20)
 
     def _save(self, record: dict) -> None:
+        record.setdefault("by_itself", self.by_itself())
         target = self.dir / str(record["id"]) / "record.json"
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(record))
@@ -165,7 +167,10 @@ class UndoStore:
 
     def _prune(self) -> None:
         keep = min(FEWEST, self.config.keep_checkpoints) if self.disk_is_nearly_full() else self.config.keep_checkpoints
-        for record in self.records()[keep:]:
+        # An automation that runs often does not push out what a person may want to undo.
+        records = self.records()
+        old = [r for own in (False, True) for r in [r for r in records if r.get("by_itself", False) == own][keep:]]
+        for record in old:
             if record["id"] in self.pinned:
                 continue
             snapshot = self.snapshots / str(record["id"])

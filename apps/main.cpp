@@ -1,5 +1,5 @@
-// The ZorvakOS Settings, Store, Time machine and agent home: windows for people on
-// the same actions that agents use. The name it is started by says which one it is.
+// The ZorvakOS Settings, Store, Skills and Time machine apps and the agent home: windows for
+// people on the same actions that agents use. The name it is started by says which one it is.
 
 #include <QDir>
 #include <QFileInfo>
@@ -37,6 +37,8 @@ App startedAs(const QString &name)
 {
     if (name == QLatin1String("zorvak-store"))
         return {name, "Store", "Store"};
+    if (name == QLatin1String("zorvak-skills"))
+        return {name, "Skills", "Skills"};
     if (name == QLatin1String("zorvak-agent-home"))
         return {name, "Agent home", "AgentHome"};
     if (name == QLatin1String("zorvak-timeline"))
@@ -86,26 +88,26 @@ int main(int argc, char *argv[])
     engine.loadFromModule("Zorvak", started.page);
     if (engine.rootObjects().isEmpty())
         return 1;
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *root = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
 
     QLocalServer server;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(socket);
     server.listen(socket);
-    QObject::connect(&server, &QLocalServer::newConnection, &app, [&server, window] {
+    QObject::connect(&server, &QLocalServer::newConnection, &app, [&server, root] {
         QLocalSocket *line = server.nextPendingConnection();
         QObject::connect(line, &QLocalSocket::disconnected, line, &QObject::deleteLater);
-        QObject::connect(line, &QLocalSocket::readyRead, window, [line, window] {
+        QObject::connect(line, &QLocalSocket::readyRead, root, [line, root] {
             if (!line->canReadLine())
                 return;
             const QList<QByteArray> parts = line->readLine().trimmed().split('\t');
             if (!parts.value(0).isEmpty())
-                QMetaObject::invokeMethod(window, "show_page", QVariant(QString::fromUtf8(parts.value(0))));
+                QMetaObject::invokeMethod(root, "show_page", QVariant(QString::fromUtf8(parts.value(0))));
             if (!parts.value(1).isEmpty())
                 qputenv("XDG_ACTIVATION_TOKEN", parts.value(1));
-            window->show();
-            window->raise();
-            window->requestActivate();
+            root->show();
+            root->raise();
+            root->requestActivate();
         });
     });
     return app.exec();

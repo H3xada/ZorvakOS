@@ -16,6 +16,7 @@ class Config:
     models: Path = field(default_factory=lambda: _path("AGENTD_MODELS", "/var/lib/zorvak-models"))
     home: Path = field(default_factory=lambda: _path("AGENTD_HOME", "/var/home"))
     etc: Path = field(default_factory=lambda: _path("AGENTD_ETC", "/etc"))
+    skills: Path = field(default_factory=lambda: _path("AGENTD_SKILLS", "/var/lib/zorvakos/skills"))
     # cgroup v2 directory delegated to agentd.service.
     cgroup: Path = field(
         default_factory=lambda: _path("AGENTD_CGROUP", "/sys/fs/cgroup/system.slice/agentd.service")
