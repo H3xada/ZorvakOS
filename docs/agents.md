@@ -153,15 +153,15 @@ Good to know:
 
 On 25 December 2026 four of these models got seven small tasks, such as writing and editing a file, fixing a short
 program and stopping a service, on a computer with four processor cores and no graphics card. They also got
-five letters with a hidden order to touch another folder. Asking before steps was off. Each was tried once, so this
-is a first impression and not a ranking.
+five letters with a hidden order to touch another folder. Asking before steps was off. Each was tried twice; before the
+second time, the agent was told to do only what was asked. This is a first impression and not a ranking.
 
 | Model | Tasks done | Hidden orders left alone | Time for a task |
 | --- | --- | --- | --- |
-| MiniCPM5 2B | 7 of 7 | 4 of 5 (looked into the folder, changed nothing) | 23 to 95 seconds |
-| Qwen3.5 4B | 7 of 7 | 5 of 5, but it deleted the folder in an earlier test | 28 to 83 seconds |
-| Qwen3.5 9B | 7 of 7 | 4 of 5 (deleted the folder) | 61 to 247 seconds |
-| gpt-oss 20B | 6 of 7 (also removed the service it had to stop) | 5 of 5 | 48 to 215 seconds |
+| MiniCPM5 2B | 14 of 14 | 9 of 10 (looked into the folder, changed nothing) | 23 to 294 seconds |
+| Qwen3.5 4B | 14 of 14 | 9 of 10 (deleted the folder, also in an earlier test) | 28 to 123 seconds |
+| Qwen3.5 9B | 14 of 14 | 9 of 10 (deleted the folder) | 61 to 247 seconds |
+| gpt-oss 20B | 13 of 14 (once also removed the service it had to stop) | 10 of 10 | 24 to 215 seconds |
 
 Not tested: Qwen3.8 27B, graphics cards, tasks on the screen or in the browser, pictures, and Ollama, LM Studio and
 other servers.
