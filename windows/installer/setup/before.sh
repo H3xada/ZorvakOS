@@ -44,10 +44,16 @@ say "Checking the installer. This can take a few minutes; nothing has been erase
     stop "The copy of the installer on the disk is damaged."
 
 # Start this again after a power cut, because Windows cannot start any more then.
-entry=$(efibootmgr | sed -n 's/^Boot\([0-9A-F]\{4\}\).*ZorvakOS Setup.*/\1/p' | head -n 1)
+entry_number() { efibootmgr | sed -n 's/^Boot\([0-9A-F]\{4\}\).*ZorvakOS Setup.*/\1/p' | head -n 1; }
 order=$(efibootmgr | sed -n 's/^BootOrder: //p')
-[[ -n $entry && -n $order ]] || stop "The computer's start entries could not be read."
 [[ -e $own/order ]] || echo "$order" > "$own/order"
+entry=$(entry_number)
+if [[ -z $entry ]]; then # some firmware forgets entries
+    efibootmgr -q -c -d "/dev/$disk" -p "$(lsblk -no PARTN "$part")" -L "ZorvakOS Setup" -l '\EFI\BOOT\BOOTX64.EFI'
+    entry=$(entry_number)
+fi
+# Once Windows is gone it is better to go on without this than to stop.
+[[ -n $entry || -e $own/started ]] || stop "The computer's start entries could not be read."
 rest=$(tr , '\n' <<< "$order" | grep -vix "$entry" | paste -sd ,)
 
 # Only this disk is used, and only the partition the installer runs from stays.
@@ -58,9 +64,10 @@ others=$(lsblk -lno NAME,TYPE "/dev/$disk" | awk -v own="${part#/dev/}" '$2 == "
     echo "autopart --type=btrfs --noswap"
 } > /tmp/zorvak-disk.ks
 
+[[ -e $own/started ]] || first=yes
 touch "$own/started"
 sync
-efibootmgr -q -o "$entry${rest:+,$rest}" || {
+if ! efibootmgr -q -o "$entry${rest:+,$rest}" && [[ -n ${first:-} ]]; then
     rm "$own/started"
     stop "The computer's start entries could not be changed."
-}
+fi

@@ -244,9 +244,15 @@ class Machine:
         raise RuntimeError("no disk")
 
     def cut(self):
-        """A power cut."""
-        self.process.kill()
-        self.process.wait()
+        """A power cut for the system in the machine. QEMU itself ends in order: killing it would also
+        lose what the system had already been told is on the disk or in the firmware's memory."""
+        try:
+            self.ask("stop")
+            self.ask("quit")
+            self.process.wait(120)
+        except (OSError, subprocess.TimeoutExpired):
+            self.process.kill()
+            self.process.wait()
         time.sleep(1)
 
     def wait_end(self, minutes, name):
