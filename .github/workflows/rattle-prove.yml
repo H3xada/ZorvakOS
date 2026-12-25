@@ -87,6 +87,14 @@ jobs:
           cp -L bazel-bin/zorvak_stop/zorvak_stop /tmp/out/
           ls -l bazel-bin/zorvak_stop /tmp/out
 
+      - name: Test it on real control groups
+        run: |
+          shellcheck rattle/*.sh rattle/stop/*.sh
+          sudo rattle/stop/test.sh /tmp/out/zorvak_stop
+
+      - name: Check that broken versions are refused
+        run: rattle/stop/variants.sh "$FOLDER/rattle" --disk_cache=/home/runner/bazel-disk
+
       - name: Keep the library's proofs
         # They are most of the work, and don't change with ours.
         if: ${{ !cancelled() && steps.proofs.outputs.cache-matched-key == '' }}
