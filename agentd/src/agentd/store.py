@@ -21,8 +21,17 @@ from .catalog import CATEGORIES, WINDOWS, Catalog, add_flathub
 from .desktop import find_desktop
 from .processes import Stopped
 from .windows_apps import (
-    ABOUT, choose_installer, download, end_programs, find_programs, menu_entry, quiet_switches, read_about,
-    proton_env, save_icon, unpack_program,
+    ABOUT,
+    choose_installer,
+    download,
+    end_programs,
+    find_programs,
+    menu_entry,
+    proton_env,
+    quiet_switches,
+    read_about,
+    save_icon,
+    unpack_program,
 )  # fmt: skip
 
 STORE_APP = "zorvak-store"

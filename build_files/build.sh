@@ -71,13 +71,22 @@ set -x
 HOME=/tmp kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image \
     --group General --key Image file:///usr/share/wallpapers/ShadowSignin/
 
-# The Settings and Store apps, built in the Containerfile. The check starts them
+# The Settings, Store and Skills apps, built in the Containerfile. The check starts them
 # far enough to see that this system has the libraries they were built with.
 # icoutils takes the icons out of Windows programs.
 packages icoutils kf6-kirigami kf6-kconfig pulseaudio-utils
 cp -av /ctx/apps/. /
 zorvak-settings --check
 zorvak-store --check
+zorvak-skills --check
+
+# Skills: libinput tells what the person does while they teach one. The skill store's
+# list is read from the repository; this copy is for computers without internet.
+packages libinput-utils libnotify
+command -v libinput notify-send
+mkdir -p /usr/share/zorvakos
+cp -R /ctx/skills /usr/share/zorvakos/skills
+rm /usr/share/zorvakos/skills/make-list.py
 
 # agentd runs as root with nothing but its own dependencies. The screen helper
 # runs as the desktop user and needs the system's GObject and D-Bus modules; its

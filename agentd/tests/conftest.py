@@ -38,7 +38,7 @@ def config(tmp_path, home, monkeypatch):
     etc.mkdir()
     (etc / "hosts").write_text("original")
     values = {"SOCKET": tmp_path / "s", "STATE": tmp_path / "state", "HOME": home, "ETC": etc,
-              "CGROUP": cgroup, "GROUP": "root"}  # fmt: skip
+              "CGROUP": cgroup, "GROUP": "root", "SKILLS": tmp_path / "skills"}  # fmt: skip
     for name, value in values.items():
         monkeypatch.setenv(f"AGENTD_{name}", str(value))
     yield Config()

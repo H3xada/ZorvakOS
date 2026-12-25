@@ -47,6 +47,7 @@ class UndoStore:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.snapshots = config.home / SNAPSHOT_DIR
         self._lock = threading.RLock()
+        self.by_itself = lambda: False  # whether an automation is at work, set by Base
 
     def home_can_snapshot(self) -> bool:
         if not self.config.home.is_dir() or not shutil.which("btrfs"):
@@ -59,6 +60,7 @@ class UndoStore:
         return result.stdout.strip() == "btrfs"
 
     def _save(self, record: dict) -> None:
+        record.setdefault("by_itself", self.by_itself())
         target = self.dir / str(record["id"]) / "record.json"
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(record))
@@ -157,7 +159,10 @@ class UndoStore:
         _run(*command, f"{source}/", f"{target}/")
 
     def _prune(self) -> None:
-        for record in self.records()[self.config.keep_checkpoints :]:
+        # An automation that runs often does not push out what a person may want to undo.
+        records, keep = self.records(), self.config.keep_checkpoints
+        old = [r for own in (False, True) for r in [r for r in records if r.get("by_itself", False) == own][keep:]]
+        for record in old:
             snapshot = self.snapshots / str(record["id"])
             if snapshot.exists():
                 _run("btrfs", "subvolume", "delete", str(snapshot))

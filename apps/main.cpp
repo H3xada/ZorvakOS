@@ -1,5 +1,5 @@
-// The ZorvakOS Settings and Store apps: a window for people on the same actions
-// that agents use. Started by the name zorvak-store it is the store.
+// The ZorvakOS Settings, Store and Skills apps: windows for people on the same
+// actions that agents use. The name it is started by says which one it is.
 
 #include <QDir>
 #include <QFileInfo>
@@ -29,15 +29,21 @@ bool handOver(const QString &socket, const QString &page)
 
 int main(int argc, char *argv[])
 {
-    const bool isStore = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName() == QLatin1String("zorvak-store");
-    const QString name = isStore ? QStringLiteral("zorvak-store") : QStringLiteral("zorvak-settings");
+    QString name = QFileInfo(QString::fromLocal8Bit(argv[0])).fileName();
+    QString window = QStringLiteral("Settings");
+    if (name == QLatin1String("zorvak-store"))
+        window = QStringLiteral("Store");
+    else if (name == QLatin1String("zorvak-skills"))
+        window = QStringLiteral("Skills");
+    else
+        name = QStringLiteral("zorvak-settings");
     if (argc > 1 && qstrcmp(argv[1], "--check") == 0)
         return 0; // everything it is linked to was found
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(name);
     app.setDesktopFileName(name);
-    app.setApplicationDisplayName(isStore ? QStringLiteral("Store") : QStringLiteral("Settings"));
+    app.setApplicationDisplayName(window);
     app.setWindowIcon(QIcon::fromTheme(name));
 
     const QString page = app.arguments().value(1);
@@ -47,29 +53,29 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("page"), page}});
-    engine.loadFromModule("Zorvak", isStore ? "Store" : "Settings");
+    engine.loadFromModule("Zorvak", window);
     if (engine.rootObjects().isEmpty())
         return 1;
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    auto *root = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
 
     QLocalServer server;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(socket);
     server.listen(socket);
-    QObject::connect(&server, &QLocalServer::newConnection, &app, [&server, window] {
+    QObject::connect(&server, &QLocalServer::newConnection, &app, [&server, root] {
         QLocalSocket *line = server.nextPendingConnection();
         QObject::connect(line, &QLocalSocket::disconnected, line, &QObject::deleteLater);
-        QObject::connect(line, &QLocalSocket::readyRead, window, [line, window] {
+        QObject::connect(line, &QLocalSocket::readyRead, root, [line, root] {
             if (!line->canReadLine())
                 return;
             const QList<QByteArray> parts = line->readLine().trimmed().split('\t');
             if (!parts.value(0).isEmpty())
-                QMetaObject::invokeMethod(window, "show_page", QVariant(QString::fromUtf8(parts.value(0))));
+                QMetaObject::invokeMethod(root, "show_page", QVariant(QString::fromUtf8(parts.value(0))));
             if (!parts.value(1).isEmpty())
                 qputenv("XDG_ACTIVATION_TOKEN", parts.value(1));
-            window->show();
-            window->raise();
-            window->requestActivate();
+            root->show();
+            root->raise();
+            root->requestActivate();
         });
     });
     return app.exec();

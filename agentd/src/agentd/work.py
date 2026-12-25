@@ -147,6 +147,7 @@ class WorkActions(Base):
             "users": lambda: self.user_list(),
             "busiest": lambda: self.process_list(count=5).splitlines(),
             "programs": lambda: self._installed(),
+            "skills": lambda: {s["name"]: s["description"][:200] for s in self.skill_list()},
             "agents": lambda: self.status(),
             "windows": lambda: self.screen_windows(),
         }  # fmt: skip

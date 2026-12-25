@@ -238,6 +238,41 @@ check "the Store app opens" store_app
 sleep 3
 aictl screen shot --output "$out/store.jpg" > /dev/null 2>&1
 
+# Skills and automations.
+skill() {
+    local seen
+    seen=$(aictl skill details file-away | jq -r .seen) && aictl skill install file-away --seen "$seen" &&
+        runuser -u tester -- test -e /var/home/tester/.agents/skills/file-away/SKILL.md
+}
+check "a skill is read and installed" skill
+automation() {
+    runuser -u tester -- mkdir -p /var/home/tester/In &&
+        aictl automation add Bills "file in /var/home/tester/In named *.pdf" --skill file-away \
+            --inputs '{"folder": "/var/home/tester/Filed"}' && sleep 1 &&
+        runuser -u tester -- cp /etc/os-release /var/home/tester/In/bill.pdf &&
+        aictl wait-for file "/var/home/tester/Filed/$(date +%Y-%m)/bill.pdf" --timeout 20 | has true
+}
+check "an automation files a new file away" automation
+# Someone teaches: a mouse and keyboard made with uinput, so all of the way from the kernel to the steps is tried.
+teach() {
+    aictl app open kwrite && aictl wait-for control "New File" --timeout 40 | has true && aictl teach start && sleep 2 &&
+        python3 "$out/hands.py" "$(aictl screen tree --app-name kwrite | sed -n 's/.*"New File" at //p' | head -n 1)" \
+            "$(as_tester kscreen-doctor -j | jq -r '.outputs[0] | "\(.size.width / .scale),\(.size.height / .scale)"')" &&
+        aictl teach stop > "$out/taught.txt" && has "Press New File" < "$out/taught.txt" &&
+        jq -e '.steps[] | select(.args.text == "hi")' "$out/taught.txt" &&
+        aictl teach save say-hi "Says hi in the editor"
+}
+check "a shown task becomes steps" teach
+aictl screen shot --output "$out/taught.jpg" > /dev/null 2>&1
+pkill -KILL -u tester -x kwrite
+repeat() { aictl skill run say-hi && aictl screen tree --app-name kwrite | has 'text="hi"'; }
+check "a shown task is repeated" repeat
+pkill -KILL -u tester -x kwrite
+skills_app() { aictl skill suggest tidy-folder && aictl wait-for control "Install" --timeout 40 | has true; }
+check "the Skills app shows what a skill may do" skills_app
+sleep 2
+aictl screen shot --output "$out/skills.jpg" > /dev/null 2>&1
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe

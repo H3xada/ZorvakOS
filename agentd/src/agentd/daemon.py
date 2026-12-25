@@ -12,18 +12,28 @@ import socketserver
 import struct
 import subprocess
 import threading
+import time
 from pathlib import Path
 
-from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, Actions, all_actions
+from .actions import (
+    ALWAYS_ALLOWED,
+    APP_LOOKS,
+    OWNER_ACTIONS,
+    OWNER_ONLY,
+    Actions,
+    all_actions,
+)
 from .config import Config
-from .feed import Feed
+from .feed import HANDS, Feed
 from .journal import Journal
 from .processes import Processes, Stopped
 from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
-CHANGES = ("setting_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
+CHANGES = ("setting_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume",
+           "skill_", "automation_", "teach_")
+HANDS_REST = 1.5  # seconds after which a press on the screen is surely not an agent's
 log = logging.getLogger("agentd")
 
 
@@ -39,6 +49,7 @@ class Service:
         self.actions._run_step = self._run
         self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records)
         self._known = all_actions()
+        self._hands_used = -HANDS_REST
         # The Settings and Store apps watch this file, to show what an agent changed right away.
         self._changed = config.socket.parent / "changed"
 
@@ -60,7 +71,11 @@ class Service:
         try:
             self._check(action, args, caller["via"], caller["pid"])
             self.actions._current.id, self.actions._current.caller = action_id, caller
-            result = getattr(self.actions, action)(**args)
+            try:
+                result = getattr(self.actions, action)(**args)
+            finally:
+                if action in HANDS:
+                    self._hands_used = time.monotonic()
         except Exception as error:
             message = str(error) or type(error).__name__
             self.journal.write(action_id, "failed", error=message)
@@ -91,8 +106,10 @@ class Service:
             raise ValueError(f"Unknown action: {action}")
         inspect.signature(self._known[action]).bind(None, **args)
         is_agent = via not in ("cli", "app") or self.processes.contains(pid)
-        if action == "resume" and is_agent:
-            raise PermissionError("Only the owner can resume, with 'aictl resume' in their own terminal")
+        if action in OWNER_ONLY and is_agent:
+            raise PermissionError(OWNER_ONLY[action])
+        if action == "skill_install" and via == "app" and time.monotonic() - self._hands_used < HANDS_REST:
+            raise PermissionError("An agent used the mouse or keyboard just now. Press Install again yourself")
         if self.processes.stopped and action not in ALWAYS_ALLOWED:
             if is_agent or not (action in OWNER_ACTIONS or via == "app"):
                 raise Stopped
@@ -179,6 +196,7 @@ def main() -> None:
         server.service.actions._follow_browser()
         server.service.actions._follow_apps()
         server.service.actions._follow_files()
+        server.service.actions._follow_automations()
         log.info("agentd is ready")
         server.serve_forever()
 

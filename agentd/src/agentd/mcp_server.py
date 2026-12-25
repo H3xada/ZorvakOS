@@ -16,7 +16,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from .actions import all_actions
+from .actions import OWNER_ONLY, all_actions
 from .client import AgentdError, ask
 
 INSTRUCTIONS = """These tools control this whole computer with root rights: boot, kernel, drivers,
@@ -40,6 +40,9 @@ Work in few steps:
   files_open and the other files actions, through batch. They control the files app from the inside.
 - Change settings with setting_find and setting_change, not through a window. app_search and app_install
   get Linux and Windows programs. People have the same in the Settings and Store apps.
+- What people taught this computer are skills; overview lists them. Run one with skill_run, through batch, before
+  doing it by hand. Keep what you worked out and may be needed again with skill_save, and use automation_add
+  when something should happen by itself, at a time, when a file arrives or on an event.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
@@ -65,6 +68,7 @@ READ_ONLY = {
     "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
     "files_read", "files_commands",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
+    "skill_list", "skill_read", "skill_search", "skill_details", "automation_list", "teach_status",
 }  # fmt: skip
 
 
@@ -118,7 +122,7 @@ def _told(news: list[str]) -> list[str]:
 def build() -> MCPServer:
     server = MCPServer("zorvakos", instructions=INSTRUCTIONS)
     actions = all_actions()
-    names = [n for n in actions if n != "resume"] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
+    names = [n for n in actions if n not in OWNER_ONLY] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
     for name in names:
         function = actions[name]
         server.add_tool(

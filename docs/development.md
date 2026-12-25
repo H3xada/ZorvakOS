@@ -12,5 +12,7 @@ The files app is tested with the real Dolphin when its plugin is installed (`cma
 Some tests need root, a Btrfs folder in `AGENTD_TEST_BTRFS` and a cgroup v2 folder in
 `AGENTD_TEST_CGROUP`; `.github/workflows/build.yml` sets both up.
 
+After a change in `skills/`, run `skills/make-list.py`, which writes the list that the skill store shows.
+
 The system itself is defined in `Containerfile`, `build_files/build.sh` and `system_files/`, which started
 from the [Universal Blue image template](https://github.com/ublue-os/image-template) (Apache-2.0).

@@ -224,6 +224,7 @@ class AppActions(Base):
             for number, terminal in now.items():
                 if number in before and number not in self._borrowed and terminal.ended > before[number].ended:
                     self._tell_ended(terminal, agent=False)
+                    self._learn_command(terminal.command, terminal.folder)
             before = now
             text = json.dumps(windows)
             if self._watch is not None and text != shown and self._watch.show_terminals(windows):

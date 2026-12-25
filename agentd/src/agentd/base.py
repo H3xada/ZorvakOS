@@ -41,6 +41,7 @@ class Base:
         self._processes = processes
         self._undo = UndoStore(config)
         self._current = threading.local()
+        self._undo.by_itself = lambda: getattr(self._current, "caller", {}).get("via") == "automation"
         self._news = None  # set by the service: what happens on this computer
 
     @property

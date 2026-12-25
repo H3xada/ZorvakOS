@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Skills
+GenericName=Skills and Automations
+Comment=Teach this computer a task, let it work by itself, and find skills of others
+Exec=/usr/bin/zorvak-skills
+Icon=zorvak-skills
+StartupWMClass=zorvak-skills
+Categories=System;Utility;
+Keywords=automation;teach;macro;schedule;record;agent;task;

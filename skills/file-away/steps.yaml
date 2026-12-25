@@ -1,0 +1,7 @@
+inputs:
+  file: {about: The file to move}
+  file_name: {about: Its name}
+  folder: {about: Where the files go, default: ~/Documents/Filed}
+steps:
+  - action: file_move
+    args: {source: "{{file}}", target: "{{folder}}/{{month}}/{{file_name}}"}

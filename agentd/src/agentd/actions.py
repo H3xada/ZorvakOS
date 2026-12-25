@@ -4,7 +4,7 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, apps.py the terminal and editor that people see, files.py
+web.py the browser, skills.py, automations.py and teaching.py what is done again, apps.py the terminal and editor that people see, files.py
 the file manager, machine.py the layers under the desktop, and work.py what
 makes agents need fewer steps.
 """
@@ -19,13 +19,16 @@ from pathlib import Path
 from typing import Literal
 
 from .apps import AppActions
+from .automations import AutomationActions
 from .base import ActionError, system
 from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
 from .screen import Screen
 from .settings_actions import SettingsActions
+from .skills import SkillActions
 from .store import StoreActions
+from .teaching import TeachActions
 from .web import WebActions
 from .windows_apps import proton_env
 from .work import WorkActions
@@ -35,14 +38,22 @@ BACKGROUND = "/usr/libexec/zorvak-background"
 
 # May run while agents are stopped, but only when asked for on the command line.
 OWNER_ACTIONS = {"undo", "restore", "resume"}
+# What agents may never do, only the person: undo a stop, be watched, and take in what strangers made.
+OWNER_ONLY = {
+    "resume": "Only the owner can resume, with 'aictl resume' in their own terminal",
+    "teach_start": "Only the person can start teaching, in the Skills window",
+    "skill_install": "Only the person can install a skill made by someone else; show it to them with skill_suggest",
+}
 # What the Settings and Store apps ask to show their pages.
 APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "status", "log", "restore_points", "boot_status"}  # fmt: skip
+             "app_progress", "background_show", "status", "log", "restore_points", "boot_status",
+             "skill_list", "skill_read", "skill_search", "skill_details", "automation_list", "teach_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
+    SkillActions, AutomationActions, TeachActions
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -416,6 +427,10 @@ class Actions(
                 self._current.reversing = False
             return
         covered = self._undo.restore(record)
+        if str(self._automation_file) in covered:
+            self._read_automations_again()
+        if any(path.startswith(f"{self._config.skills}/") for path in covered):
+            self._link_skills()
         units_changed = any(path.startswith("/etc/systemd/") for path in covered)
         if (record["kind"] == "checkpoint" or units_changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
@@ -444,7 +459,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions)  # fmt: skip
+                      WorkActions, SkillActions, AutomationActions, TeachActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

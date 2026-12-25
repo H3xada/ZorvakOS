@@ -31,6 +31,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from . import controls
 from .controls import Control
 from .pictures import capture
+from .pointing import Learner
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
@@ -64,7 +65,7 @@ function report() {
     for (var i = 0; i < windows.length; i++) {
         var w = windows[i], f = w.frameGeometry, c = w.clientGeometry, b = w.bufferGeometry;
         out.push({
-            pid: w.pid, id: String(w.internalId), app: String(w.resourceClass), caption: String(w.caption),
+            pid: w.pid, id: String(w.internalId), app: String(w.resourceClass), file: String(w.desktopFileName), order: w.stackingOrder, caption: String(w.caption),
             normal: w.normalWindow, popup: w.popupWindow, managed: w.managed, deleted: w.deleted,
             desktop: w.desktopWindow, dock: w.dock, notification: w.notification || w.criticalNotification,
             active: w === workspace.activeWindow, dialog: w.dialog, minimized: w.minimized,
@@ -86,6 +87,19 @@ workspace.windowAdded.connect(function (w) { follow(w); report(); });
 workspace.windowRemoved.connect(report);
 workspace.windowActivated.connect(report);
 report();
+""".replace("SERVICE", SERVICE)
+
+
+# While a person teaches: where the mouse is. KWin tells it to scripts only.
+TEACH_SERVICE = SERVICE + ".teach"
+TEACH_SCRIPT = """
+var timer = new QTimer();
+timer.singleShot = true;
+timer.interval = 8;
+function tell() { callDBus("SERVICE", "/", "SERVICE", "Mouse", workspace.cursorPos.x, workspace.cursorPos.y); }
+timer.timeout.connect(tell);
+workspace.cursorPosChanged.connect(function () { if (!timer.active) timer.start(); });
+tell();
 """.replace("SERVICE", SERVICE)
 
 
@@ -310,6 +324,34 @@ class Watcher(dbus.service.Object):
         self._agent_at = 0.0
         self._start = True
         self._input = b""
+        self._learner = Learner(lambda event: say({"taught": event}), whole_text)
+
+    @dbus.service.method(SERVICE, in_signature="dd")
+    def Mouse(self, x: float, y: float) -> None:  # noqa: N802 - D-Bus method name
+        self._learner.moved(float(x), float(y))
+
+    def _teach(self, message: dict) -> None:
+        """What agentd passes on from the mouse and keyboard while the person teaches."""
+        if "on" in message:
+            unload_script(self._bus, TEACH_SERVICE)
+            if message["on"]:
+                self._learner.start()
+                self._learner.see(self._programs, self.windows)
+                load_script(self._bus, TEACH_SCRIPT, TEACH_SERVICE)
+            else:
+                self.look()
+                self._learner.stop()
+                say({"taught": {"did": "end"}})
+        elif self._learner.on and not is_locked(self._bus):
+            if "button" in message:
+                self._learner.button(message["button"], message["down"])
+            elif "typing" in message:
+                self._learner.typing()
+                self.touch()
+            elif "key" in message:
+                if message["key"] == "Return":
+                    self.look()  # the last letters, before the dialog closes
+                self._learner.key(message["key"])
 
     @dbus.service.method(SERVICE, in_signature="s")
     def Windows(self, payload: str) -> None:  # noqa: N802 - D-Bus method name
@@ -335,6 +377,11 @@ class Watcher(dbus.service.Object):
             message = json.loads(line)
             if "agent" in message:
                 self._agent_at = time.monotonic()
+            elif "teach" in message:
+                try:
+                    self._teach(message["teach"])
+                except dbus.DBusException as error:
+                    say({"note": f"cannot follow what is being taught: {error}"})
             elif "terminals" in message:
                 self._terminals = message["terminals"]
                 self.touch()
@@ -357,7 +404,7 @@ class Watcher(dbus.service.Object):
         else:
             self._pixels.rest()
         # Reading takes at most a third of the time, so that a busy screen does not slow the computer.
-        rested = now - self._read_at > max(2 * self._took, 0 if working else 2)
+        rested = now - self._read_at > max(2 * self._took, 0 if working or self._learner.on else 2)
         due = self._dirty and (now - self._quiet_since > SETTLE or now - self._changed_at > LATEST)
         if rested and (due or self._new or (working and now - self._read_at > RECHECK)):
             self._dirty = False
@@ -392,6 +439,8 @@ class Watcher(dbus.service.Object):
             others.setdefault(title(self.windows[window_id]), [])
         self._keep(others)
         self._programs = {**described, **others}
+        if self._learner.on:
+            self._learner.see(self._programs, self.windows)
         text = controls.as_text(self._programs)
         if text != self._text:
             self._text = text
@@ -520,20 +569,50 @@ def ask_programs_to_describe(bus) -> None:
     status.Set("org.a11y.Status", "IsEnabled", dbus.Boolean(True, variant_level=1))
 
 
+def scripting(bus) -> dbus.Interface:
+    return dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting")
+
+
+def load_script(bus, text: str, name: str) -> Path:
+    """Run a script in KWin. KWin reads the file a moment later, so it stays until the next one of this name."""
+    file = Path(os.environ["XDG_RUNTIME_DIR"]) / f"{name}.js"
+    file.write_text(text)
+    scripting(bus).loadScript(str(file), name, signature="ss")
+    scripting(bus).start()
+    return file
+
+
+def unload_script(bus, name: str) -> None:
+    scripting(bus).unloadScript(name)
+
+
+def is_locked(bus) -> bool:
+    try:
+        return bool(bus.get_object("org.freedesktop.ScreenSaver", "/ScreenSaver").GetActive(
+            dbus_interface="org.freedesktop.ScreenSaver", timeout=1))  # fmt: skip
+    except dbus.DBusException:
+        return False
+
+
+def whole_text(control: Control) -> str:
+    """All of what a field holds now, not only what the copy of the screen has."""
+    text = control.element.get_text_iface() if control.element is not None else None
+    if text is None:
+        return control.text
+    return Atspi.Text.get_text(text, 0, min(Atspi.Text.get_character_count(text), 5000))
+
+
 def follow_windows(bus, watcher: Watcher) -> None:
-    scripting = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting")
-    with tempfile.NamedTemporaryFile("w", suffix=".js") as script:
-        script.write(SCRIPT)
-        script.flush()
-        scripting.unloadScript(SERVICE)
-        scripting.loadScript(script.name, SERVICE, signature="ss")
-        scripting.start()
-        # KWin reads the file a moment later, and then answers with the windows that are open.
-        limit = time.monotonic() + 10
-        while not watcher.connected:
-            if time.monotonic() > limit:
-                raise RuntimeError("KWin does not say which windows are open")
-            GLib.MainContext.default().iteration(False) or time.sleep(0.01)
+    unload_script(bus, SERVICE)
+    unload_script(bus, TEACH_SERVICE)  # one that a watcher before this one left behind
+    file = load_script(bus, SCRIPT, SERVICE)
+    # It answers with the windows that are open.
+    limit = time.monotonic() + 10
+    while not watcher.connected:
+        if time.monotonic() > limit:
+            raise RuntimeError("KWin does not say which windows are open")
+        GLib.MainContext.default().iteration(False) or time.sleep(0.01)
+    file.unlink(missing_ok=True)
 
 
 def main() -> None:

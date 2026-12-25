@@ -212,13 +212,18 @@ def _pressing(control: Control) -> tuple[object, int] | None:
 
 
 def _one(controls: list[Control], name: str) -> Control:
+    if len(controls) > 1:
+        # A dialog often has a button that the window behind it has too, such as Save.
+        active = {w["id"] for w in _kwin_windows()[0] if w["active"]}
+        controls = [c for c in controls if c.window in active] or controls
     if len(controls) == 1:
         return controls[0]
     options = "; ".join(c.line for c in controls[:10])
     raise ValueError(f"{len(controls)} controls match {name!r}. Be more exact, or click a position: {options}")
 
 
-def press(engine, name: str, app_name: str) -> dict:
+def press(engine, name: str, app_name: str, how: str = "") -> dict:
+    """Press a control by name; how is empty, or right or double for the mouse button."""
     programs = read(app_name)
     matches = _matching(name, programs)
     able = [c for c in matches if _pressing(c)]
@@ -231,7 +236,12 @@ def press(engine, name: str, app_name: str) -> dict:
     if "sensitive" not in control.states:
         raise ValueError(f"{control.line} cannot be pressed now")
     before = _telling(programs)
-    if able:
+    if how:
+        if not control.middle:
+            raise ValueError(f"{control.line} is not on the screen")
+        engine.mouse_click(x=control.middle[0], y=control.middle[1], button="right" if how == "right" else "left",
+                           double=how == "double")  # fmt: skip
+    elif able:
         actions, index = _pressing(control)
         Atspi.Action.do_action(actions, index)
     else:
