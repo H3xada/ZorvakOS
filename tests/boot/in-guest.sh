@@ -229,6 +229,15 @@ settings_app() { aictl setting show --page sound && aictl wait-for control "Do n
 check "the Settings app shows a page" settings_app
 sleep 2
 aictl screen shot --output "$out/settings.jpg" > /dev/null 2>&1
+memory() {
+    aictl memory save "Likes zorvak tests" && ! aictl memory save "password: zorvak1" && as_tester aictl memory find | has "Likes zorvak tests" &&
+        aictl overview | has "Likes zorvak tests" && [[ $(stat -c %a "/var/lib/agentd/memory/$(id -u tester).json") == 600 ]]
+}
+check "agents share a memory that refuses passwords" memory
+memory_page() { aictl setting show --page memory && aictl wait-for control "Likes zorvak tests" --timeout 40 | has true; }
+check "the Settings app shows the memory" memory_page
+sleep 2
+aictl screen shot --output "$out/memory.jpg" > /dev/null 2>&1
 search() { aictl app search firefox > "$out/store.json" && has org.mozilla.firefox < "$out/store.json" && has windows:Mozilla.Firefox < "$out/store.json"; }
 check "the store finds Linux and Windows programs" search
 linux_app() { aictl app install org.gnome.Calculator && aictl app list | has org.gnome.Calculator && aictl app remove org.gnome.Calculator; }

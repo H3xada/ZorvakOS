@@ -23,7 +23,7 @@ from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
-CHANGES = ("setting_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
+CHANGES = ("setting_", "memory_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume")
 log = logging.getLogger("agentd")
 
 
@@ -82,6 +82,7 @@ class Service:
             return self._run(action, args, caller)
         try:
             self._check(action, args, caller["via"], caller["pid"])
+            self.actions._current.caller = caller
             return {"ok": True, "result": getattr(self.actions, action)(**args)}
         except Exception as error:
             return {"ok": False, "error": str(error) or type(error).__name__}

@@ -4,7 +4,7 @@ Each public method of Actions is one action. The MCP server and the command
 line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
-web.py the browser, apps.py the terminal and editor that people see, files.py
+web.py the browser, memory.py what agents remember, apps.py the terminal and editor that people see, files.py
 the file manager, machine.py the layers under the desktop, and work.py what
 makes agents need fewer steps.
 """
@@ -23,6 +23,7 @@ from .base import ActionError, system
 from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
+from .memory import MemoryActions
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .store import StoreActions
@@ -37,12 +38,13 @@ BACKGROUND = "/usr/libexec/zorvak-background"
 OWNER_ACTIONS = {"undo", "restore", "resume"}
 # What the Settings and Store apps ask to show their pages.
 APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "status", "log", "restore_points", "boot_status"}  # fmt: skip
+             "app_progress", "background_show", "memory_find", "status", "log", "restore_points", "boot_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
+    MemoryActions,
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -444,7 +446,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions)  # fmt: skip
+                      WorkActions, MemoryActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }
