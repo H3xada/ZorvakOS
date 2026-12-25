@@ -77,7 +77,7 @@ These are real pictures from test sessions.
 | **[Say what you want](docs/programs.md#agent-home)** | Type or speak a task. Claude does it with your own account, or a free open model on your computer. |
 | **[Use open models](docs/agents.md#open-models)** | Run AI on your own computer, so what you ask stays there. |
 | **[Let several work at once](docs/agents.md#several-agents-at-once)** | Each gets its own hidden desktop, so you can keep using yours. |
-| **[Teach by showing](docs/skills.md#teach-by-showing)** | Do a task once, and the computer can repeat it. This still misses steps and is being fixed. |
+| **[Teach by showing](docs/skills.md#teach-by-showing)** | Do a task once, and the computer can repeat it. Only tried with one short task so far. |
 | **[Automate](docs/skills.md#automations)** | Run a task every morning, or for each new file. |
 | **[Share what they remember](docs/agents.md#shared-memory)** | Tell one agent what you prefer, and the others know it too. |
 | **[Go back in time](docs/safety.md#the-time-machine)** | Replay what agents did, and go back to before any step. |
@@ -90,13 +90,11 @@ These are real pictures from test sessions.
 | --- | --- |
 | ✅ **Passed in a virtual machine** | Installing on an empty disk or in place of Windows 11, the desktop, and the browser, files, terminal, editor, settings and store apps |
 | | Agents controlling the system, reading the screen as text, pressing buttons and typing, stop and undo, and running Windows programs |
-| | Agent home and speaking a task, several agents on hidden desktops, automations, shared memory, the time machine, being asked first, and stopping agents from a paired phone's page |
-| 🛠️ **Being fixed** | Teaching by showing: it still misses steps |
+| | Agent home and speaking a task, teaching one short task by showing it, several agents on hidden desktops, automations, shared memory, the time machine, being asked first, and stopping agents from a paired phone's page |
 | ❔ **Not tested yet** | Real computers, joining Wi-Fi, a real phone, open models on a graphics card or using the screen, and a full task by Claude started from Agent home |
 
-This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51712839493) on 25 December
-2026: 80 of 82 checks passed, and the other two are the ones for teaching. Newer runs are under
-[Actions](https://github.com/H3xada/ZorvakOS/actions).
+This comes from a [start-up test](https://github.com/H3xada/ZorvakOS/actions/runs/51730361544) on 25 December
+2026: all 82 checks passed. Newer runs are under [Actions](https://github.com/H3xada/ZorvakOS/actions).
 
 ## Try it
 
