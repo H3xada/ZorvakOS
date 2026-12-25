@@ -128,13 +128,17 @@ class TimelineActions(Base):
             return self._carry_out(made, f"to before step {step}" if not only else f"on step {step}")
 
     def timeline_settings(self, pictures: Literal["keep", "on", "off"] = "keep", limit_gb: float = 0) -> dict:
-        """Read or change what the timeline keeps: pictures of the screen, and how much disk space it may take."""
+        """Change what the timeline keeps: pictures of the screen, and how much disk space it may take."""
         if pictures != "keep":
             self._history.set("pictures", pictures)
         if limit_gb:
             if not 0.1 <= limit_gb <= 1000:
                 raise ActionError("The limit is 0.1 to 1000 GB")
             self._history.set("limit_gb", str(limit_gb))
+        return self.timeline_status()
+
+    def timeline_status(self) -> dict:
+        """Say what the timeline keeps, how much disk space it takes and may take, and how far back it goes."""
         oldest = self._history.rows("SELECT min(started) AS time FROM steps")[0]["time"]
         return {"pictures": "on" if self._history.pictures_on else "off", "used_gb": round(self._history.used() / GIB, 3),
                 "limit_gb": round(self._history.limit / GIB, 1), "since": oldest}  # fmt: skip

@@ -40,9 +40,9 @@ OWNER_ACTIONS = {"undo", "restore", "resume", "timeline_go_back", "timeline_sett
 # What the Settings and Store apps ask to show their pages.
 APP_LOOKS = {"setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
              "app_progress", "background_show", "status", "log", "restore_points", "boot_status", "timeline_list",
-             "timeline_show", "timeline_picture", "timeline_preview"}  # fmt: skip
+             "timeline_show", "timeline_picture", "timeline_preview", "timeline_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "timeline_list", "timeline_show", "timeline_picture",
-                  "timeline_preview"}  # fmt: skip
+                  "timeline_preview", "timeline_status"}  # fmt: skip
 
 
 class Actions(

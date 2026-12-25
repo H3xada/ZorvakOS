@@ -67,6 +67,7 @@ READ_ONLY = {
     "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
     "files_read", "files_commands",
     "timeline_list", "timeline_show", "timeline_picture", "timeline_preview",
+    "timeline_status",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
 }  # fmt: skip
 

@@ -14,7 +14,7 @@ Window {
     property bool isReading: false
     property bool isLoaded: false
     property var agentNames: []
-    property var kept: null // what timeline_settings answers
+    property var kept: null // what timeline_status answers
     property string problem
     property bool playing: false
     readonly property int row: rowOf(chosen, steps.count)
@@ -84,7 +84,7 @@ Window {
             if (rowOf(chosen, steps.count) < 0 && steps.count)
                 chosen = steps.get(0).step
         })
-        Agentd.ask("timeline_settings", {}, (result, error) => { if (result) kept = result })
+        Agentd.ask("timeline_status", {}, (result, error) => { if (result) kept = result })
     }
     function readOlder() {
         if (!hasMore || isReading || !steps.count)

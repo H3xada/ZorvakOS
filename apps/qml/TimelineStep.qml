@@ -27,7 +27,7 @@ T.ItemDelegate {
         Note {
             id: time
             quiet: true
-            font.family: "JetBrains Mono, monospace"
+            font.family: "JetBrains Mono"
             text: new Date(item.step.time * 1000).toLocaleTimeString(Qt.locale(), "HH:mm")
         }
         Note {
