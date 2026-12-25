@@ -12,6 +12,8 @@ on:
     paths-ignore:
       - '**/README.md'
       - 'docs/**'
+      - 'windows/**'
+      - 'tests/windows/**'
   workflow_dispatch:
 
 env:
