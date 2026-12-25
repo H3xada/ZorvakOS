@@ -73,8 +73,7 @@ jobs:
           command -v bazel bazelisk; free -g; df -h /
 
       - name: Show open goals
-        # The build below decides. This only prints more about what is left to prove.
-        continue-on-error: true
+        # The build below decides. This prints more about what is left to prove, and is faster.
         run: |
           cd "$FOLDER/rattle"
           bazel run --disk_cache=/home/runner/bazel-disk --noshow_progress //zorvak_stop:zorvak_stop.dev

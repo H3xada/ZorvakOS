@@ -31,16 +31,16 @@ Fails call = (error : ℕ) × (call.result ≡ negsuc error)
 
 -- Blocking agents: it creates the flag, and `ok` says whether that worked.
 abbrev pub Blocks : (ok : Bool) → List Exchange → Type 0
-Blocks false [ open ] = OpensFlag open × Fails open
-Blocks true [ open, close ] =
-    OpensFlag open × (file : ℕ) × (open.result ≡ pos file) × Closes file close
+Blocks false [ opening ] = OpensFlag opening × Fails opening
+Blocks true [ opening, close ] =
+    OpensFlag opening × (file : ℕ) × (opening.result ≡ pos file) × Closes file close
 Blocks _ _ = ⊥
 
 -- Ending what they run: it always tries, and `ok` says whether Linux took the "1".
 abbrev pub Kills : (ok : Bool) → List Exchange → Type 0
-Kills ok [ open ] = (ok ≡ false) × OpensKill open × Fails open
-Kills ok [ open, write, close ] =
-    OpensKill open × (file : ℕ) × (open.result ≡ pos file) × WritesOne file write × Closes file close
+Kills ok [ opening ] = (ok ≡ false) × OpensKill opening × Fails opening
+Kills ok [ opening, write, close ] =
+    OpensKill opening × (file : ℕ) × (opening.result ≡ pos file) × WritesOne file write × Closes file close
     × (ok ≡ true → write.result ≡ pos 1)
 Kills _ _ = ⊥
 
