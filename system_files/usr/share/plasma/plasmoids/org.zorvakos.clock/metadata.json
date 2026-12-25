@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Category": "Windows and Tasks",
+        "Description": "Time, date and a calendar",
+        "EnabledByDefault": true,
+        "Icon": "clock",
+        "Id": "org.zorvakos.clock",
+        "License": "Apache-2.0",
+        "Name": "ZorvakOS clock"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.time", "org.kde.plasma.date"]
+}

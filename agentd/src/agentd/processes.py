@@ -11,13 +11,21 @@ import pwd
 import signal
 import subprocess
 import threading
+from pathlib import Path
 
 from .config import Config
+
+
+CGROUPS = Path("/sys/fs/cgroup")
 
 
 class Stopped(RuntimeError):
     def __init__(self):
         super().__init__("Agents are stopped. The owner can run 'aictl resume' to let them continue.")
+
+
+def _group_of(pid: int) -> Path:
+    return CGROUPS / Path(f"/proc/{pid}/cgroup").read_text().rpartition("::")[2].strip().lstrip("/")
 
 
 class Processes:
@@ -40,6 +48,24 @@ class Processes:
         if not self.has_cgroup:
             raise RuntimeError("This system has no agent cgroup, so a running process cannot be added")
         (self.group / "cgroup.procs").write_text(str(pid))
+
+    def borrow(self, pid: int) -> Path | None:
+        """Put a program of the person under the stop button for a while; give_back takes what this returns."""
+        if not self.has_cgroup or self.contains(pid):
+            return None
+        former = _group_of(pid)
+        self.adopt(pid)
+        return former
+
+    @staticmethod
+    def give_back(pid: int, former: Path) -> None:
+        """Take a program out again. systemd removes a group that became empty, so its parent's is the second choice."""
+        with contextlib.suppress(OSError):  # it ended
+            try:
+                (former / "cgroup.procs").write_text(str(pid))
+            except OSError:
+                parent = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1]
+                (_group_of(int(parent)) / "cgroup.procs").write_text(str(pid))
 
     def contains(self, pid: int) -> bool:
         if not self.has_cgroup:

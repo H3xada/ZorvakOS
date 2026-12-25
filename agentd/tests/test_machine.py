@@ -18,7 +18,13 @@ TOOLS = {
     "sysctl": 'if [ "$1" = -n ]; then cat "$VALUE"; else echo "${2#*=}" > "$VALUE"; fi',
     "systemctl": 'echo "systemctl $*" >> "$CALLS"',
     "systemd-analyze": '[ "$2" != nonsense ]',
-    "firewall-cmd": 'echo "firewall-cmd $*" >> "$CALLS"; [ "$1" != --list-ports ] || echo 22/tcp',
+    "firewall-cmd": """echo "firewall-cmd $*" >> "$CALLS"
+        case "$*" in
+            *--permanent*) ;;
+            *--query-port*) [ -e "$CALLS.open" ] ;;
+            *--add-port*) touch "$CALLS.open" ;;
+            *) rm "$CALLS.open" ;;
+        esac""",
 }
 
 

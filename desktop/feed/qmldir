@@ -1,0 +1,3 @@
+module org.zorvakos.agents
+plugin zorvakagentsplugin
+classname AgentsPlugin

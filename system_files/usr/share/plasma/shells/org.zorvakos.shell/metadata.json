@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Description": "The ZorvakOS desktop. What is not in here comes from org.kde.plasma.desktop.",
+        "Id": "org.zorvakos.shell",
+        "License": "Apache-2.0",
+        "Name": "ZorvakOS"
+    },
+    "X-Plasma-APIVersion": "2"
+}

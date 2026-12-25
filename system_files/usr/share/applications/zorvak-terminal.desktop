@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ZorvakOS Terminal
+GenericName=Terminal
+Comment=Type commands, together with your AI agents
+Exec=/usr/bin/zorvak-terminal
+Icon=zorvak-terminal
+StartupWMClass=zorvak-terminal
+Categories=System;TerminalEmulator;
+X-KDE-Shortcuts=Ctrl+Alt+T

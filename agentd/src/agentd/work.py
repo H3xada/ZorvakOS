@@ -163,17 +163,27 @@ class WorkActions(Base):
     # Terminals and background work
 
     def shell_session(self, name: str, command: str = "", input: str = "", timeout: float = 60,
-                      user: str = "root", cwd: str = "") -> dict:  # fmt: skip
+                      user: str = "", cwd: str = "", on_screen: bool = False) -> dict:  # fmt: skip
         """Work in a named terminal that stays open, keeping its folder, variables and running program.
 
         It opens on first use. Give a command to run it. When the answer says
         still_running, call again with input to type into that program (end a
         line with a newline; \\u0003 is Ctrl+C), or with neither to read more.
+
+        With on_screen it opens in the ZorvakOS terminal, where the person sees
+        it and can type too. Terminals the person opened work the same way, by
+        their name from shell_list. Those run as the person, others as root
+        unless another user is named.
         """
+        shared = None
         with self._session_lock:
             session = self._sessions.get(name)
             if session is None or not session.open:
-                session = self._sessions[name] = ShellSession(self._processes, user, cwd or None)
+                shared = self._shared_terminal(name, on_screen, user, cwd)
+                if shared is None:
+                    session = self._sessions[name] = ShellSession(self._processes, user or "root", cwd or None)
+        if shared is not None:
+            return self._work_on_screen(shared, command, input, timeout)
         if command:
             if session.busy:
                 raise ActionError("A program is still running in this terminal; use input, or another terminal")
@@ -192,7 +202,8 @@ class WorkActions(Base):
         with self._session_lock:
             session = self._sessions.pop(name, None)
         if session is None:
-            raise ActionError(f"There is no terminal named {name}")
+            self._close_on_screen(name)
+            return f"Closed {name}"
         session.close()
         return f"Closed {name}"
 

@@ -3,6 +3,21 @@ contents = """
 %post
 bootc switch --mutate-in-place --transport registry ghcr.io/h3xada/zorvakos:latest
 %end
+
+# Installed in text mode, the installer would leave out the login screen.
+%post
+systemctl set-default graphical.target
+%end
+
+# With Secure Boot on, the computer only starts this system once the key its
+# kernel is signed with has been accepted. The next start asks for that.
+%post
+if mokutil --sb-state 2> /dev/null | grep -q enabled; then
+    key=$(find /usr/share/ublue-os /etc/pki/akmods/certs -name 'sb_pubkey.der' -o -name 'akmods-ublue.der' | head -n 1)
+    mokutil --timeout -1
+    printf 'universalblue\\nuniversalblue\\n' | mokutil --import "$key"
+fi
+%end
 """
 
 [customizations.installer.modules]

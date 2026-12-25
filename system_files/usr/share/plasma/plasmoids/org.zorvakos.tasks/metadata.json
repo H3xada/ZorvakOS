@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Category": "Windows and Tasks",
+        "Description": "Pinned and open programs; red where an agent works",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows",
+        "Id": "org.zorvakos.tasks",
+        "License": "Apache-2.0",
+        "Name": "ZorvakOS programs"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.multitasking"]
+}

@@ -8,12 +8,43 @@ RUN dnf5 install -y mingw64-gcc || { sleep 30; dnf5 install -y mingw64-gcc; }
 COPY windows /windows
 RUN x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -s -o /look.exe /windows/look.c
 
+# The editor's plugin that agents reach open files through, and the part of the
+# files app that runs inside Dolphin. Built on the system they go into, because Qt
+# refuses plugins made for a newer Qt than its own.
+FROM ${BASE_IMAGE} AS editor
+COPY build_files/build-editor.sh /build-editor.sh
+COPY editor /editor
+RUN /build-editor.sh
+
+FROM ${BASE_IMAGE} AS files
+COPY build_files/build-files.sh /build-files.sh
+COPY files /files
+RUN /build-files.sh
+
+# The compiled parts of the ZorvakOS desktop
+FROM ${BASE_IMAGE} AS desktop
+COPY build_files/build-desktop.sh /build-desktop.sh
+COPY desktop /desktop
+RUN /build-desktop.sh
+
+# The Settings and Store apps
+FROM quay.io/fedora/fedora:45 AS apps
+RUN packages="cmake gcc-c++ ninja-build qt6-qtdeclarative-devel"; \
+    dnf5 install -y $packages || { sleep 30; dnf5 install -y $packages; }
+COPY apps /apps
+RUN cmake -S /apps -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && \
+    cmake --build /build && DESTDIR=/out cmake --install /build
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 COPY agentd /agentd
 COPY --from=windows /look.exe /look.exe
+COPY --from=editor /zorvakagents.so /zorvakagents.so
+COPY --from=files /zorvakfiles.so /zorvakfiles.so
+COPY --from=desktop /out /desktop
+COPY --from=apps /out /apps
 
 # Base Image
 FROM ${BASE_IMAGE}

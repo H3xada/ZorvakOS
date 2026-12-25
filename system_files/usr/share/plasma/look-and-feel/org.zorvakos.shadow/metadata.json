@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "ZorvakOS" }],
+        "Description": "Black, red and nobody there",
+        "Id": "org.zorvakos.shadow",
+        "License": "Apache-2.0",
+        "Name": "Shadow"
+    },
+    "X-Plasma-APIVersion": "2"
+}

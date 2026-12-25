@@ -25,6 +25,20 @@ UNIT
 printf '[Unit]\nWants=zorvak-test.service\n' > "$work/dropin"
 credential() { echo "type=11,value=io.systemd.credential.binary:$1=$(base64 -w0 "$2")"; }
 
+# The sign-in and lock screens keep other programs out, so their pictures are
+# taken from outside, whenever the test inside writes "PICTURE name".
+pictures() {
+    local taken=0 name
+    while sleep 1; do
+        name=$(tr -d '\r' < "$output/serial.txt" 2> /dev/null | sed -n 's/^PICTURE \([a-z-]*\)$/\1/p' | sed -n "$((taken + 1))p" || true)
+        [[ $name ]] || continue
+        taken=$((taken + 1))
+        echo "screendump $output/$name.png -f png" | socat - "UNIX-CONNECT:$work/monitor" > /dev/null || true
+    done
+}
+pictures &
+pictures=$!
+
 timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8G -machine q35 \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive "if=virtio,format=qcow2,file=$disk,snapshot=on" \
@@ -32,11 +46,12 @@ timeout "${TIME_LIMIT:-2400}" qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m
     -smbios "$(credential systemd.extra-unit.zorvak-test.service "$work/unit")" \
     -smbios "$(credential systemd.unit-dropin.sysinit.target "$work/dropin")" \
     -nic user,model=virtio-net-pci -device virtio-vga -device virtio-tablet -device virtio-keyboard \
-    -display none -serial "file:$output/serial.txt" || echo "The virtual machine did not end by itself"
+    -display none -serial "file:$output/serial.txt" -monitor "unix:$work/monitor,server,nowait" || echo "The virtual machine did not end by itself"
 
+kill "$pictures"
 debugfs -R "rdump / $output" "$work/exchange.img"
 rm -rf "$work"
-for file in starts results image speed load first-status state console kwrite-tree browser screen press-exe events failed journal-end serial; do
+for file in starts results image speed load memory processes keys first-status state login console programs kwrite-tree browser screen press-exe events failed journal-end serial; do
     [[ -s $output/$file.txt ]] || continue
     echo "::group::$file"
     tail -c 12000 "$output/$file.txt" | tr -d '\033\r'

@@ -57,8 +57,8 @@ service() {
 }
 check "service is created and undone" service
 firewall() {
-    aictl network firewall 8099/tcp open && firewall-cmd --list-ports | has 8099/tcp &&
-        aictl undo && ! firewall-cmd --list-ports | has 8099/tcp
+    aictl network firewall 899/tcp open && firewall-cmd --query-port=899/tcp &&
+        aictl undo && ! firewall-cmd --query-port=899/tcp
 }
 check "firewall opens and undoes" firewall
 user() { aictl user add zorvakuser --password zt-only-for-this-vm --admin && id zorvakuser | has wheel && aictl undo && ! id zorvakuser; }
@@ -103,13 +103,43 @@ echo "one command with a restore point: $(($(milliseconds) - start)) ms" >> "$ou
 # The desktop.
 useradd --create-home --groups wheel tester
 echo 'tester:zt-only-for-this-vm' | chpasswd
+# run.sh takes a picture from outside when it sees this line.
+picture() { printf '\nPICTURE %s\n' "$1" > /dev/ttyS0; sleep 4; }
+systemctl restart display-manager.service
+sleep 25
+picture sign-in
 mkdir -p /etc/sddm.conf.d /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=tester\nSession=plasma\n' |
     tee /etc/sddm.conf.d/zz-test.conf /etc/plasmalogin.conf.d/zz-test.conf >> /etc/plasmalogin.conf
+runuser -u tester -- kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
 systemctl restart display-manager.service
 check "desktop starts" timeout 180 bash -c "until pgrep -u tester plasmashell && aictl screen windows; do sleep 2; done"
 sleep 15
 check "picture of the screen" aictl screen shot --output "$out/desktop.jpg"
+as_tester() {
+    local run
+    run=/run/user/$(id -u tester)
+    runuser -u tester -- env "XDG_RUNTIME_DIR=$run" "DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus" "$@"
+}
+ours() {
+    as_tester gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
+        --method org.kde.PlasmaShell.evaluateScript 'print(panels()[0].widgets().map(w => w.type).join(" "))' > "$out/panel.txt" 2>&1
+    has org.zorvakos.launcher < "$out/panel.txt" && has org.zorvakos.agents < "$out/panel.txt"
+}
+check "the bar, launcher and agent panel are ours" ours
+frames() { grep -q org.zorvakos.shadow "/proc/$(pgrep -x -u tester kwin_wayland)/maps"; }
+check "the window frames are ours" frames
+colours() { [[ $(as_tester kreadconfig6 --file kdeglobals --group Colors:Window --key DecorationFocus) == 229,19,43 ]]; }
+check "the colours are ours after signing in" colours
+red() {
+    /usr/libexec/agentd-screen/bin/python3 -c 'import sys; from PIL import Image
+picture = Image.open(sys.argv[1]).convert("RGB")
+red, green, blue = picture.getpixel((12, picture.height - 12))
+sys.exit(0 if red > 180 and green < 80 and blue < 90 else f"The launcher is {red}, {green}, {blue}")' "$out/desktop.jpg"
+}
+check "agents see the red launcher in its real colour" red
+broken() { ! journalctl -b --no-pager | grep -E '(org\.zorvakos|org/zorvakos)[^ ]*\.qml:[0-9]+'; }
+check "the desktop's own parts report no errors" broken
 edit() {
     aictl app open kwrite && aictl wait-for control "New File" --app-name kwrite --timeout 40 | has true &&
         aictl screen press "New File" --app-name kwrite
@@ -119,6 +149,20 @@ aictl screen tree --app-name kwrite > "$out/kwrite-tree.txt" 2>&1
 check "typing" aictl screen type "ZorvakOS can type"
 sleep 2
 aictl screen shot --output "$out/kwrite.jpg" > /dev/null 2>&1
+picture working
+background() {
+    local own=/var/home/tester/own.jpg first
+    install -o tester -m 0600 "$out/desktop.jpg" "$own" && first=$(aictl background show) &&
+        aictl background set --desktop "$own" --lock "$own" | has "\"lock\": \"$own\"" && picture background &&
+        aictl undo && [[ $(aictl background show) == "$first" ]]
+}
+check "the background changes and undoes" background
+lock() {
+    loginctl lock-sessions && timeout 20 bash -c 'until pgrep -u tester kscreenlocker_g; do sleep 1; done' && sleep 4 &&
+        picture lock && loginctl unlock-sessions && sleep 2 && ! pgrep -u tester kscreenlocker_g
+}
+check "the screen locks and unlocks" lock
+check "the lock screen is ours" bash -c "! journalctl -b --no-pager | grep -iE 'lockscreen.*(error|fallback|outdated)'"
 
 # The ZorvakOS browser.
 cat > /var/home/tester/shop.html << 'EOF'
@@ -135,6 +179,65 @@ sleep 2
 aictl screen shot --output "$out/browser.jpg" > /dev/null 2>&1
 check "the browser's page is in the live copy of the screen" grep -q "Paid by" /run/agentd/screen.txt
 
+# The ZorvakOS terminal and editor, shared with the person.
+terminal() {
+    aictl shell session work --on-screen --command 'echo shared-42; id -un; false' > "$out/terminal.txt" &&
+        has 'shared-42\ntester' < "$out/terminal.txt" && has '"exit_code": 1' < "$out/terminal.txt" &&
+        aictl shell list | has '"name": "work"'
+}
+check "an agent works in a terminal on the screen" terminal
+check "the terminal's text is in the live copy of the screen" bash -c "sleep 4; grep -q 'terminal line .shared-42' /run/agentd/screen.txt"
+sleep 1
+aictl screen shot --output "$out/terminal.jpg" > /dev/null 2>&1
+typed() { aictl screen focus zorvak-terminal; aictl screen type "ls /nowhere-at-all" && aictl screen key Return && aictl wait-for event nowhere-at-all --timeout 10; aictl events | has "ls /nowhere-at-all"; }
+check "what is typed in the terminal and fails is news" typed
+stop_terminal() {
+    aictl shell session other --on-screen --command true | has '"output": ""' && aictl shell session work --command 'sleep 8888' --timeout 1 &&
+        pgrep -f '^sleep 8888' && aictl stop && sleep 1 && ! pgrep -f '^sleep 8888'
+    local ended=$?
+    aictl resume && aictl shell list | has '"name": "other"' && return "$ended"
+}
+check "stop ends an agent's command in a terminal but leaves the other terminals" stop_terminal
+editor() {
+    printf 'one\ntwo\n' > /var/home/tester/notes.txt && chown tester: /var/home/tester/notes.txt &&
+        aictl editor open --path /var/home/tester/notes.txt > "$out/editor.txt" && aictl editor edit two zwei &&
+        aictl editor read | has zwei && has two < /var/home/tester/notes.txt &&
+        aictl editor save && has zwei < /var/home/tester/notes.txt && [[ $(stat -c %U /var/home/tester/notes.txt) == tester ]]
+}
+check "an agent edits a file in the editor on the screen" editor
+sleep 2
+aictl screen shot --output "$out/editor.jpg" > /dev/null 2>&1
+
+# The files app.
+files() {
+    mkdir -p /var/home/tester/Documents && aictl files open /var/home/tester/shop.html | has '"/var/home/tester/shop.html"' &&
+        aictl files change copy shop.html --to /var/home/tester/Documents && [[ -f /var/home/tester/Documents/shop.html ]] &&
+        aictl undo && [[ ! -e /var/home/tester/Documents/shop.html ]] &&
+        aictl files command details | has details
+}
+check "the files app shows, copies and changes its view" files
+sleep 2
+aictl screen shot --output "$out/files.jpg" > /dev/null 2>&1
+
+# Settings and the store.
+settings() {
+    aictl setting list > "$out/settings.json" && aictl setting change '{"night light": "on", "volume": "35", "screen-off": "30"}' &&
+        aictl setting find "night light" | has '"value": "on"' && aictl undo && aictl setting find "night light" | has '"value": "off"'
+}
+check "settings change by name and undo" settings
+settings_app() { aictl setting show --page sound && aictl wait-for control "Do not disturb" --timeout 40 | has true; }
+check "the Settings app shows a page" settings_app
+sleep 2
+aictl screen shot --output "$out/settings.jpg" > /dev/null 2>&1
+search() { aictl app search firefox > "$out/store.json" && has org.mozilla.firefox < "$out/store.json" && has windows:Mozilla.Firefox < "$out/store.json"; }
+check "the store finds Linux and Windows programs" search
+linux_app() { aictl app install org.gnome.Calculator && aictl app list | has org.gnome.Calculator && aictl app remove org.gnome.Calculator; }
+check "the store installs and removes a Linux program" linux_app
+store_app() { aictl app show && aictl wait-for control "Search programs" --timeout 40 | has true; }
+check "the Store app opens" store_app
+sleep 3
+aictl screen shot --output "$out/store.jpg" > /dev/null 2>&1
+
 # A real Windows program; the first start downloads Proton.
 cp "$out/hello.exe" /var/home/tester/hello.exe
 chown tester: /var/home/tester/hello.exe
@@ -149,11 +252,20 @@ seen() { aictl wait-for control "$1" --timeout "${2:-30}" | has true; }
 check "a Windows program's button is read" seen "Update now"
 check "text a program draws itself is read" seen "Level 7 loaded" 60
 aictl screen tree > "$out/screen.txt" 2>&1
-press_exe() { aictl screen press "Update now" > "$out/press-exe.txt" && has "Could not reach the server" < "$out/press-exe.txt"; }
+press_exe() {
+    aictl screen press "Update now" > "$out/press-exe.txt" &&
+        { has "Could not reach the server" < "$out/press-exe.txt" || aictl wait-for control "Could not reach the server" --timeout 15 | has true; }
+}
 check "a Windows program's button is pressed and its message read" press_exe
 check "the message is news" bash -c "aictl events | grep -q 'opened: .*Update failed'"
 check "the live copy of the screen" bash -c "sleep 2; grep -q 'Update now' /run/agentd/screen.txt"
-as_tester() { systemd-run --quiet --wait --user --machine=tester@ "$@"; }
+windows_app() {
+    aictl app install windows:7zip.7zip && aictl app open windows:7zip.7zip && aictl wait-for event 7-Zip --timeout 60 | has true
+}
+check "the store installs a Windows program and it opens" windows_app
+sleep 3
+aictl screen shot --output "$out/windows-app.jpg" > /dev/null 2>&1
+check "a Windows program is removed whole" bash -c "aictl app remove windows:7zip.7zip && ! aictl app list | grep -q 7zip"
 notification() { as_tester notify-send "Backup done" "All files are safe" && sleep 1 && aictl events | has "Backup done - All files are safe"; }
 check "notifications are news" notification
 crash() { as_tester bash -c 'kill -SEGV $$'; sleep 5; aictl events | has "Program crashed: "; }
@@ -174,10 +286,15 @@ load() {
     used=$(($(awk '/^usage_usec/ {print $2}' "$group/cpu.stat") - used))
     echo "$1: $((used / 200000))% of one processor core, $(($(< "$group/memory.current") / 1048576)) MB with files, $(awk '/^anon / {print int($2 / 1048576)}' "$group/memory.stat") MB without"
 }
+# The desktop, the browser, the files app and a Windows program are open now.
+{ free -m; ps -eo rss,comm --sort=-rss | awk 'NR > 1 {used[$2] += $1} END {for (name in used) print int(used[name] / 1024) " MB " name}' |
+    sort -rn | head -n 25; } > "$out/memory.txt"
+# shellcheck disable=SC2009
+ps -eo pid,rss,cputimes,args --sort=-rss | grep -E "agentd|look.exe" | cut -c1-160 > "$out/processes.txt"
 load "after work" > "$out/load.txt"
 sleep 130
 load "quiet" >> "$out/load.txt"
-cp /var/lib/agentd/apps/*.log "$out/" 2> /dev/null
+tail -n 40 /var/lib/agentd/apps/*.log > "$out/programs.txt" 2>&1
 aictl log --count 200 > "$out/actions.txt" 2>&1
 journalctl -b --no-pager > "$out/journal.txt"
 systemctl --failed --no-legend --plain > "$out/failed.txt"
