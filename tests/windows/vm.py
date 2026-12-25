@@ -583,6 +583,9 @@ def scenario_bitlocker(vm):
     vm.start()
     back_in_windows(vm, clean, "a power cut with BitLocker")
     status = COMMANDS.run("(Get-BitLockerVolume C:).ProtectionStatus")
+    if status != "On":  # what happened, for the log
+        status += "\n" + COMMANDS.run("manage-bde -status C:; Get-WinEvent 'Microsoft-Windows-BitLocker/BitLocker Management' -MaxEvents 15 | "
+                                      "ForEach-Object { \"$($_.TimeCreated) $($_.Id) $($_.Message)\" }; Get-CimInstance Win32_OperatingSystem | ForEach-Object LastBootUpTime")
     check("BitLocker protects again", status == "On", status)
     prepare()
     say_yes()
