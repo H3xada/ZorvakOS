@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from agentd import actions
+from agentd import actions, base
 from agentd.desktop import Desktop
 
 FIRST = {"desktop": "/usr/share/wallpapers/Shadow", "lock": "/usr/share/wallpapers/ShadowLock"}
@@ -28,7 +28,7 @@ else:
 """)
     program.chmod(0o755)
     monkeypatch.setattr(actions, "BACKGROUND", str(program))
-    monkeypatch.setattr(actions, "find_desktop", lambda: Desktop("root", tmp_path, {}))
+    monkeypatch.setattr(base, "find_desktop", lambda: Desktop("root", tmp_path, {}))
     return lambda: json.loads(state.read_text())
 
 

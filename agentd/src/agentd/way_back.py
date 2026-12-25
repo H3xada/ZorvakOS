@@ -12,12 +12,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .changes import Change, kind, look, same
+from .changes import ANOTHER_AGENT, OTHERS, SHARED, UNCERTAIN, Change, kind, look, same
 from .history import BACK, History, clone
 
 LATER = "It was changed after the agent's last change"
 BETWEEN = "Goes back only to a version that no agent made"
 DURING = "Another program wrote it while the agent worked"
+TOGETHER = "Another agent worked at the same time and may have changed it"
 
 
 @dataclass
@@ -57,18 +58,22 @@ def plan(history: History, steps: list[dict]) -> Plan:
     marks = ",".join("?" * len(numbers))
     changes: dict[str, list[dict]] = {}
     if numbers:
-        for row in history.rows(f"SELECT * FROM changes WHERE step IN ({marks})", *numbers):
+        for row in history.rows(f"SELECT * FROM changes WHERE step IN ({marks}) AND theirs != {ANOTHER_AGENT}", *numbers):
             changes.setdefault(row["path"], []).append({**row, **{k: numbers[row["step"]][k] for k in ("started", "ended")}})
     first = min((s["started"] for s in steps), default=0)
-    owners: dict[str, list[dict]] = {}
-    for row in history.rows("SELECT changes.*, started, ended FROM changes JOIN steps ON steps.id = step "
-                            "WHERE owner = 1 AND ended >= ?", first):  # fmt: skip
-        if row["step"] not in numbers:
-            owners.setdefault(row["path"], []).append(row)
+    # What the person did, and agents on other desktops than those whose steps these are.
+    desks = {s["desk"] for s in steps}
+    others: dict[str, list[dict]] = {}
+    for row in history.rows("SELECT changes.*, started, ended, owner, desk FROM changes JOIN steps ON steps.id = step "
+                            "WHERE theirs != ? AND ended >= ?", ANOTHER_AGENT, first):  # fmt: skip
+        if row["step"] not in numbers and (row["owner"] or row["desk"] not in desks):
+            others.setdefault(row["path"], []).append(row)
+    others_run = min((s["started"] for s in history.rows("SELECT started, desk FROM steps WHERE back = 'running' AND owner = 0")
+                      if s["desk"] not in desks), default=float("inf"))  # fmt: skip
     for path, found in sorted(changes.items()):
-        if all(c["theirs"] for c in found):
+        if all(c["theirs"] == OTHERS for c in found):
             continue  # none of it is an agent's
-        file = _follow(history, path, found, owners.get(path, []))
+        file = _follow(history, path, found, others.get(path, []), others_run)
         if file.kept or not same(file.now, file.then):
             made.files.append(file)
     _keep_filled_folders(made)
@@ -90,7 +95,8 @@ def _keep_filled_folders(made: Plan) -> None:
                     file.then, file.kept = file.now, "Something that stays is in it"
 
 
-def _follow(history: History, path: str, changes: list[dict], owners: list[dict]) -> File:
+def _follow(history: History, path: str, changes: list[dict], others: list[dict], others_run: float) -> File:
+    """Others are changes of the same file in steps that are not part of this; others_run is since when such a step runs."""
     now = look(path)
     state, source, reached, passed, kept = now, None, float("inf"), [now], ""
 
@@ -99,9 +105,13 @@ def _follow(history: History, path: str, changes: list[dict], owners: list[dict]
 
     for change in sorted(changes, key=lambda c: (c["ended"], c["step"]), reverse=True):
         during = any(o["started"] >= change["started"] and o["ended"] <= change["ended"] and same(o["after"], change["after"])
-                     for o in owners)  # fmt: skip
-        if change["theirs"] or during:
+                     for o in others if o["owner"])  # fmt: skip
+        if change["theirs"] == OTHERS or during:
             kept = DURING
+            break
+        together = any(o["started"] <= change["ended"] and o["ended"] >= change["started"] for o in others if not o["owner"])
+        if together or change["theirs"] == SHARED or (change["theirs"] == UNCERTAIN and others_run <= change["ended"]):
+            kept = TOGETHER
             break
         # Steps that ran at the same time saw some of each other's versions.
         overlaps = change["ended"] > reached

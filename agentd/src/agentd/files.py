@@ -7,14 +7,13 @@ network folders and the trash.
 
 import fnmatch
 import os
-import threading
 import time
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, unquote, urlsplit
 
-from .base import ActionError, Base
-from .desktop import RUNTIME_ROOT
+from .base import ActionError, Base, PerDesktop
+from .desktop import RUNTIME_ROOT, current_desk, on, sockets
 from .file_window import FileWindow, FileWindows
 from .processes import Stopped
 
@@ -61,25 +60,29 @@ def _size(size: float) -> str:
 
 
 class FilesActions(Base):
-    def __init__(self, *args):
-        super().__init__(*args)
-        self._file_windows = FileWindows(
-            lambda: list(RUNTIME_ROOT.glob("*/zorvak-files-*.sock")), lambda text: self._news.add(text, "files")
-        )
+    def _connect_files(self) -> FileWindows:
+        desk = current_desk()
+
+        def tell(text: str) -> None:
+            with on(desk):
+                self._news.add(text, "files")
+
+        return FileWindows(lambda: sockets(RUNTIME_ROOT, "zorvak-files-*.sock"), tell)
+
+    _file_windows = PerDesktop(_connect_files)
 
     def _follow_files(self) -> None:
         """Stay connected to every window, so that agents hear what happens in it and a stop reaches it."""
+        was_stopped = False
 
-        def follow() -> None:
-            was_stopped = False
-            while True:
-                windows, is_stopped = self._file_windows.open(), self._processes.stopped
-                if is_stopped and not was_stopped:
-                    self._cancel_changes(windows)
-                was_stopped = is_stopped
-                time.sleep(1)
+        def look() -> None:
+            nonlocal was_stopped
+            windows, is_stopped = self._file_windows.open(), self._processes.stopped
+            if is_stopped and not was_stopped:
+                self._cancel_changes(windows)
+            was_stopped = is_stopped
 
-        threading.Thread(target=follow, daemon=True).start()
+        self._follow(look, 1)
 
     @staticmethod
     def _cancel_changes(windows: list[FileWindow]) -> None:

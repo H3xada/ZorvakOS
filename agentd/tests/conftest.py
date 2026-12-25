@@ -57,6 +57,7 @@ def server(config):
         yield server
         server.service.processes.stop_all()
         server.shutdown()
+        server.service.history._writers.close()
 
 
 @pytest.fixture

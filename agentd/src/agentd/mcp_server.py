@@ -50,6 +50,9 @@ Work in few steps:
   when something should happen by itself, at a time, when a file arrives or on an event.
 - Take a picture whenever looks matter, such as 3D scenes, photos and icons without a name:
   screen_shot for one, screen_watch for movement.
+- To work without disturbing the person, open a hidden desktop with desk_open: it has its own mouse, keyboard and
+  windows. To get a lot done at once, team_start gives tasks to several agents, each on its own hidden desktop,
+  and team_wait gets their answers. Use both through batch. The person cannot see what is on a hidden desktop.
 - For loops and conditions, write a script for shell_run; it can call aictl for every action.
 
 The person may have chosen to be asked before some steps. An answer then says that it waits for them:

@@ -33,7 +33,7 @@ READ_ONLY = {
     "user_list", "disk_list", "process_list", "system_log", "overview", "find_actions", "job_list", "job_output",
     "screen_watch", "events", "browser_read", "browser_tabs", "browser_requests", "browser_response",
     "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
-    "files_read", "files_commands",
+    "files_read", "files_commands", "desk_list", "team_list", "team_wait",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
     "permission_show", "approval_list", "phone_show", "memory_find", "model_list",
     "timeline_list", "timeline_show", "timeline_picture", "timeline_preview", "timeline_status",
@@ -41,7 +41,7 @@ READ_ONLY = {
 }  # fmt: skip
 # These change nothing themselves. The steps of a batch, a skill and an automation are looked at one by one.
 HARMLESS = READ_ONLY | {"batch", "stop", "wait_for", "person_ask", "screen_focus", "skill_run", "skill_suggest",
-                        "automation_run", "teach_stop"}  # fmt: skip
+                        "automation_run", "teach_stop", "desk_open", "desk_use"}  # fmt: skip
 
 KIND_OF = {
     "file_delete": {"delete"}, "exe_reset": {"delete"}, "fork_discard": {"delete"},
@@ -60,7 +60,7 @@ KIND_OF = {
 
 # The arguments of an action that are run as a command.
 COMMANDS = {"shell_run": ["command", "stdin"], "job_start": ["command"], "shell_session": ["command", "input"],
-            "service_create": ["command"], "wait_for": ["target"]}  # fmt: skip
+            "service_create": ["command"], "wait_for": ["target"], "team_start": ["agent"]}  # fmt: skip
 
 
 def _any(*patterns: str) -> re.Pattern:

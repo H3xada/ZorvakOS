@@ -4,6 +4,7 @@
 | --- | --- |
 | Press Meta+Shift+Escape, or `aictl stop` | End everything agents are running and block them, also after a restart |
 | `aictl resume` | Let them work again |
+| Press Stop next to one agent in the agent panel, or `aictl stop --desk NAME` | End only the agent on that hidden desktop |
 | `aictl undo` | Undo the latest action |
 | Open **Time machine**, or `aictl timeline list` | See every step, replay it and go back |
 | `aictl restore-points`, `aictl restore NUMBER` | Put whole home folders and `/etc` back, your own changes included |
@@ -62,6 +63,16 @@ used the screen. You can play it like a film, go back to just before any step, o
   how things look and what they are called, so a password that nothing marks as one can still be in it. The old
   versions of files are whole copies. All of it stays on this computer, for administrators only.
   `aictl timeline settings --pictures off` stops the pictures and `aictl timeline clear` forgets everything.
+
+## When several agents work at once
+
+- Each agent undoes only its own actions, and goes back only through its own steps in the time machine.
+  `aictl undo` in your own terminal, Undo in the agent panel and the time machine window take those of all agents.
+- Undoing a command puts back only the files that this command changed. A file that another agent changed after
+  it stays as it is, and the answer names it. So does one that two agents may have changed at the same time.
+- `aictl restore NUMBER` still puts whole folders back, also what the others did since.
+- When the time machine has already forgotten a step, its undo is refused if others worked since, because it
+  could no longer tell their work apart.
 
 ## What this cannot do
 

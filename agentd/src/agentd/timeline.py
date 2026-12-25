@@ -64,7 +64,7 @@ class TimelineActions(Base):
         """Read one step of the timeline: what was asked, which files it changed and how, and what taking it back does."""
         self._history.settle()
         found = self._step(step)
-        changes = self._history.rows("SELECT * FROM changes WHERE step = ? AND theirs = 0 ORDER BY number LIMIT ?",
+        changes = self._history.rows("SELECT * FROM changes WHERE step = ? AND theirs IN (0, 3, 4) ORDER BY number LIMIT ?",
                                      step, MOST_LISTED)  # fmt: skip
         files = []
         for change in changes:
@@ -111,6 +111,7 @@ class TimelineActions(Base):
         as they are. Name such a path under also to go back with it anyway, or
         one under leave to not touch it. With only, just this one step is
         taken back. Going back is a step itself, so it can be taken back too.
+        What agents on other desktops did stays; only the owner takes back all of it.
         What left the computer, such as a sent message, stays sent.
         """
         with self._going_back:
@@ -159,9 +160,12 @@ class TimelineActions(Base):
     def _plan(self, step: int, only: bool) -> Plan:
         self._history.settle()
         found = self._step(step)
+        if only and not self._is_own(found["desk"]):
+            raise ActionError(f"Step {step} is the work of another agent, on {found['desk'] or 'the desktop of the person'}")
         if only and found["undone"]:
             raise ActionError(f"Step {step} was already taken back by step {found['undone']}")
-        steps = [found] if only else [s for s in since(self._history, step) if s["id"] != self._own_id]
+        steps = [found] if only else [s for s in since(self._history, step) if s["id"] != self._own_id
+                                                                          and self._is_own(s["desk"])]  # fmt: skip
         running = [s for s in steps if s["back"] == "running"]
         if running:
             names = ", ".join(f"{s['id']} ({s['text']})" for s in running[:5])
@@ -211,7 +215,7 @@ class TimelineActions(Base):
         still = {f.path for f in made.files if f.kept} - moved
         untouched = set()
         for step in made.steps:
-            paths = {r["path"] for r in self._history.rows("SELECT path FROM changes WHERE step = ? AND theirs = 0", step["id"])}
+            paths = {r["path"] for r in self._history.rows("SELECT path FROM changes WHERE step = ? AND theirs IN (0, 3, 4)", step["id"])}
             if paths and paths <= still:
                 untouched.add(step["id"])
         return untouched

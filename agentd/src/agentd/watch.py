@@ -26,8 +26,8 @@ from collections import deque
 from pathlib import Path
 
 from .config import Config
-from .desktop import Desktop, find_desktop
-from .processes import Processes
+from .desktop import Desktop, current_desk, find_desktop, on
+from .processes import Processes, environment
 
 WATCHER = os.environ.get(
     "AGENTD_SCREEN_WATCHER", "/usr/libexec/agentd-screen/bin/python3 -m agentd.screen_watcher"
@@ -62,6 +62,12 @@ class News:
         return path
 
     def add(self, text: str, kind: str, **more) -> None:
+        """What only matters on one desktop carries its name, which is empty for the person's."""
+        if "desk" not in more:
+            desk = current_desk()
+            more["desk"] = desk.name if desk is not None else ""
+        elif more["desk"] is None:
+            del more["desk"]
         with self._lock:
             self._number += 1
             event = {"number": self._number, "time": time.time(), "kind": kind, "text": text, **more}
@@ -80,8 +86,11 @@ class News:
         return self._number
 
     def after(self, number: int) -> list[dict]:
+        """What happened since on the desktop this is for, and to the whole computer."""
+        desk = current_desk()
+        here = desk.name if desk is not None else ""
         with self._lock:
-            return [e for e in self._events if e["number"] > number]
+            return [e for e in self._events if e["number"] > number and e.get("desk", here) == here]
 
     def unread(self, reader: tuple, saw_screen: bool) -> list[str]:
         """What a reader was not told yet, as lines. The first time, that is nothing."""
@@ -105,8 +114,12 @@ class News:
 
 
 class Watch:
-    def __init__(self, config: Config, processes: Processes):
-        self.news = News(config.socket.parent, config.socket_group)
+    """Follows the person's desktop and the system, or with a desk only that hidden desktop."""
+
+    def __init__(self, config: Config, processes: Processes, news: News | None = None, desk=None):
+        self.news = news or News(config.socket.parent, config.socket_group)
+        self._desk = desk
+        self._screen_file = f"screen-{desk.name}.txt" if desk is not None else "screen.txt"
         self._processes = processes
         self._watcher: subprocess.Popen | None = None
         self._desktop: Desktop | None = None
@@ -119,11 +132,13 @@ class Watch:
         self.on_picture = None  # set by the service: takes the number of a step and a picture
 
     def start(self) -> None:
-        for follow in (self._follow_screen, self._follow_log):
+        for follow in (self._follow_screen, self._follow_log) if self._desk is None else (self._follow_screen,):
             threading.Thread(target=follow, daemon=True).start()
 
     def end(self) -> None:
         self._ended = True
+        if self._watcher is not None:
+            self._processes.end(self._watcher)
 
     def agent_works(self) -> None:
         """Pixels are only read while this keeps being called."""
@@ -163,13 +178,16 @@ class Watch:
 
     def _follow_screen(self) -> None:
         while not self._ended:
-            try:
-                if not self._processes.stopped:
-                    self._desktop = find_desktop()
-                    self._run_watcher()
-            except Exception as error:  # nobody is signed in yet, or the desktop is still starting
-                self._note(str(error))
-            time.sleep(2)
+            with on(self._desk):
+                try:
+                    if not self._processes.stopped:
+                        self._desktop = find_desktop()
+                        self._run_watcher()
+                except Exception as error:  # nobody is signed in yet, or the desktop is still starting
+                    self._note(str(error))
+            time.sleep(0.2 if self._ended else 2)
+        if self._desk is not None:
+            (self.news.file(self._screen_file)).unlink(missing_ok=True)
 
     def _note(self, problem: str) -> None:
         if problem != self._problem:
@@ -206,17 +224,21 @@ class Watch:
             for look in self._looks.values():
                 self._processes.end(look)
 
+    @property
+    def screen_file(self) -> Path:
+        return self.news.file(self._screen_file)
+
     def _save_screen(self, text: str) -> None:
-        file = self.news.file("screen.new")
+        file = self.news.file(f"{self._screen_file}.new")
         file.write_text(text + "\n")
-        file.replace(file.with_name("screen.txt"))
+        file.replace(file.with_name(self._screen_file))
 
     # Windows programs
 
     def _look_into(self, pids: list[int]) -> None:
         for pid in pids:
             try:
-                env = _environment(pid)
+                env = environment(pid)
                 folder = env.get("WINEPREFIX") or str(self._desktop.home / ".wine")
                 look = self._looks.get(folder)
                 if look is None or look.poll() is not None:
@@ -268,7 +290,7 @@ class Watch:
                     text, same = describe(json.loads(line))
                     if same not in told:  # an error that repeats is told once
                         told.add(same)
-                        self.news.add(text, "problem")
+                        self.news.add(text, "problem", desk=None)
             time.sleep(10)
 
 
@@ -291,8 +313,3 @@ def describe(entry: dict) -> tuple[str, str]:
 
 def _digest(file: Path) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()[:8]
-
-
-def _environment(pid: int) -> dict[str, str]:
-    pairs = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
-    return dict(os.fsdecode(p).split("=", 1) for p in pairs if b"=" in p)

@@ -14,10 +14,12 @@ import time
 from pathlib import Path
 
 from .config import Config
+from .desktop import current_desk
 
 SNAPSHOT_DIR = ".agentd-snapshots"
 FEWEST = 3  # restore points that stay when the disk is nearly full
 BTRFS_SUBVOLUME_INODE = 256
+MOST_KEPT = 5  # times the number kept for one desktop
 
 
 class UndoError(RuntimeError):
@@ -67,6 +69,9 @@ class UndoStore:
         return disk.free < min(5 << 30, disk.total // 20)
 
     def _save(self, record: dict) -> None:
+        if "desk" not in record:  # whose work it is, see desks.py
+            desk = current_desk()
+            record["desk"] = desk.name if desk is not None else ""
         record.setdefault("by_itself", self.by_itself())
         target = self.dir / str(record["id"]) / "record.json"
         temporary = target.with_suffix(".tmp")
@@ -130,6 +135,10 @@ class UndoStore:
             self._prune()
             return record
 
+    def is_shared(self, record: dict) -> bool:
+        """Whether agents on other desktops changed something since then."""
+        return any(r["id"] > record["id"] and r.get("desk", "") != record.get("desk", "") for r in self.records())
+
     def mark_undone(self, action_id: int) -> None:
         with self._lock:
             record = self.get(action_id)
@@ -166,12 +175,14 @@ class UndoStore:
         _run(*command, f"{source}/", f"{target}/")
 
     def _prune(self) -> None:
+        """Each desktop keeps its latest ones, so that a busy agent does not use up those of the others."""
         keep = min(FEWEST, self.config.keep_checkpoints) if self.disk_is_nearly_full() else self.config.keep_checkpoints
         # An automation that runs often does not push out what a person may want to undo.
-        records = self.records()
-        old = [r for own in (False, True) for r in [r for r in records if r.get("by_itself", False) == own][keep:]]
-        for record in old:
-            if record["id"] in self.pinned:
+        kept: dict[tuple, int] = {}
+        for number, record in enumerate(self.records()):
+            whose = record.get("desk", ""), record.get("by_itself", False)
+            kept[whose] = kept.get(whose, 0) + 1
+            if (kept[whose] <= keep and number < MOST_KEPT * keep) or record["id"] in self.pinned:
                 continue
             snapshot = self.snapshots / str(record["id"])
             if snapshot.exists():

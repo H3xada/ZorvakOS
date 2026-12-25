@@ -41,7 +41,7 @@ def test_words_are_short_and_plain():
 
 
 def test_the_desktop_hears_of_steps_undo_and_stop(follow, call, home):
-    assert follow(lambda s: True) == {"stopped": False, "working": [], "steps": [], "asking": [], "undo": None}
+    assert follow(lambda s: True) == {"stopped": False, "working": [], "steps": [], "asking": [], "undo": None, "desks": []}
     call("file_write", path=f"{home}/note.txt", content="a")
     state = follow(lambda s: s["steps"] and s["steps"][0]["ended"])
     assert state["steps"][0]["text"] == "Wrote note.txt"

@@ -372,6 +372,7 @@ class StoreActions(Base):
             if about is None:
                 raise ActionError(f"{app} is not installed")
             program = about["programs"][0]
+            self._check_free(prefix)
             return self._open_in_desktop(["umu-run", program["path"], *program["arguments"], *arguments],
                                          proton_env(prefix, find_desktop().home))  # fmt: skip
         command = ["flatpak", "run", app] if app in self._installed() else [app]

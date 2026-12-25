@@ -49,6 +49,10 @@ WORDS = {
     "browser_read": ("Reading a web page", "Read a web page", ""),
     "browser_press": ("Pressing on a web page:", "Pressed on a web page:", "name"),
     "browser_fill": ("Filling in a web page", "Filled in a web page", ""),
+    "team_start": ("Starting a team", "Started a team", ""),
+    "desk_open": ("Opening a hidden desktop", "Opened a hidden desktop", "name"),
+    "desk_use": ("Changing desktops", "Changed desktops", ""),
+    "desk_close": ("Closing a hidden desktop", "Closed a hidden desktop", "name"),
     "setting_set": ("Changing the setting", "Changed the setting", "key"),
     "background_set": ("Changing the background", "Changed the background", ""),
     "background_reset": ("Bringing back the first background", "Brought back the first background", ""),
@@ -84,7 +88,8 @@ HANDS = {f"screen_{name}" for name in ("press", "press_with", "fill", "click", "
 PATHS = {"path", "source"}
 # Steps that hold other steps, or say nothing about the computer.
 UNSAID = {"batch", "wait_for", "status", "log", "restore_points", "find_actions", "events", "overview", "stop", "resume",
-          "permission_show", "permission_set", "approval_list", "approval_answer", "phone_show"}  # fmt: skip
+          "permission_show", "permission_set", "approval_list", "approval_answer", "phone_show",
+          "team_list", "team_wait", "desk_list"}  # fmt: skip
 
 
 def words(action: str, args: dict, running: bool) -> str:
@@ -120,22 +125,24 @@ def agent_name(agent: str) -> str:
 
 
 class Feed:
-    def __init__(self, stopped, undoable, asking, exact):
+    def __init__(self, stopped, undoable, asking, exact, desks):
         self._asking = asking  # lists the questions that wait for the person
         self._stopped = stopped  # says whether agents are stopped
         self._undoable = undoable  # lists what can be undone, newest first
         self._exact = exact  # says whether undoing a step touches only what that step changed
+        self._desks = desks  # lists the hidden desktops
         self._steps: dict[int, dict] = {}
         self._next_undo: dict | None = None
         self._changed = threading.Condition()
 
-    def started(self, number: int, action: str, args: dict, agent: str) -> None:
+    def started(self, number: int, action: str, args: dict, agent: str, desk: str = "") -> None:
         if agent == OWNER or action in UNSAID:
             return
         step = {
             "id": number, "agent": agent_name(agent), "action": action, "started": time.time(), "ended": None,
             "text": words(action, args, running=True), "done": words(action, args, running=False),
-            "window": window(action, args), "error": "",
+            # Windows on a hidden desktop are not those the person sees.
+            "window": "" if desk else window(action, args), "error": "", "desk": desk,
         }  # fmt: skip
         with self._changed:
             self._steps[number] = step
@@ -166,11 +173,13 @@ class Feed:
             steps = [{k: v for k, v in s.items() if k not in ("done", "action")} for s in self._steps.values()]
             undo = self._next_undo
         stopped = self._stopped()
-        working = {s["agent"] for s in steps if not s["ended"] or now - s["ended"] < WORKING}
+        working = {f"{s['agent']} on {s['desk']}" if s["desk"] else s["agent"]
+                   for s in steps if not s["ended"] or now - s["ended"] < WORKING}  # fmt: skip
         return {
             "stopped": stopped,
             "working": [] if stopped else sorted(working),
             "steps": steps[::-1],
+            "desks": self._desks(),
             "asking": self._asking(),
             # A checkpoint the history does not know puts back everything in the home folders and /etc,
             # which deserves a question first.

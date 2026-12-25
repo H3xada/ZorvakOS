@@ -12,11 +12,11 @@ import struct
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .hiding import SECRET_FILE, redact
-from .processes import Processes
+from .processes import DESK, Processes
 
 HASHED = 16 * 1024 * 1024  # bigger files are told apart by size and time
 MOST_HASHED = 256 * 1024 * 1024  # of one step
@@ -73,6 +73,15 @@ def kind(seen: str) -> str:
     return json.loads(seen)[0] if seen else ""
 
 
+PERSON = "/"  # no desktop has this name
+AGENT = 0  # the agent whose step it was, as far as anyone can tell
+OTHERS = 1  # also a program that is not this agent's, so it has to stay
+ANOTHER_AGENT = 2  # only an agent on another desktop, in a step of its own
+UNCERTAIN = 3  # perhaps an agent on another desktop, which worked at the same time
+SHARED = 4  # this agent, and one on another desktop
+ITS_OWN = (AGENT, UNCERTAIN, SHARED)  # what counts as changed by the step
+
+
 @dataclass
 class Change:
     path: str
@@ -80,7 +89,7 @@ class Change:
     after: str
     source: Path | None  # where the old version still is
     now: Path  # where the new version is
-    theirs: bool = False  # written by a program that is not an agent's
+    theirs: int = AGENT  # who wrote it
 
 
 def _alike(a: os.stat_result, b: os.stat_result) -> bool:
@@ -200,12 +209,41 @@ def difference(change: Change) -> str:
     return text if len(text) <= LONGEST_DIFF else f"{text[:LONGEST_DIFF]}\n..."
 
 
+@dataclass
+class Written:
+    """Who wrote which files while a step ran, each file by its device and number."""
+
+    desk: str
+    crowded: bool = False  # agents on other desktops worked at the same time
+    own: set[tuple[int, int]] = field(default_factory=set)
+    agents: set[tuple[int, int]] = field(default_factory=set)
+    others: set[tuple[int, int]] = field(default_factory=set)
+
+    def who(self, file: Path, device: int | None = None) -> int:
+        """The device is that of the live folder when the file is looked at in a snapshot of it."""
+        if not (self.crowded or self.others):
+            return AGENT
+        # Databases write into helper files next to them in ways the kernel does not report.
+        ends = [end for end in ("-wal", "-shm", "-journal") if str(file).endswith(end)]
+        numbers = set()
+        for path in (file, *(Path(str(file).removesuffix(end)) for end in ends)):
+            with contextlib.suppress(OSError):
+                info = os.lstat(path)
+                numbers.add((device or info.st_dev, info.st_ino))
+        if numbers & self.others:
+            return OTHERS
+        if numbers & self.agents:
+            return SHARED if numbers & self.own else ANOTHER_AGENT
+        return UNCERTAIN if self.crowded and not numbers & self.own else AGENT
+
+
 class Writers:
-    """Notes which files other programs than the agents' write while agents work.
+    """Notes who writes which files while agents work.
 
     Without this, a letter that the person saves while an agent runs a long
-    command would count as the agent's. The kernel tells who writes (fanotify);
-    it is only asked while a step runs.
+    command would count as the agent's, and so would what an agent on another
+    desktop does meanwhile. The kernel tells who writes (fanotify); it is only
+    asked while a step runs.
     """
 
     CLOSE_WRITE, MODIFY = 0x8, 0x2
@@ -213,12 +251,12 @@ class Writers:
 
     def __init__(self, processes: Processes, places: list[Path]):
         self._processes, self._places = processes, places
-        self._written: dict[int, set[tuple[int, int]]] = {}  # by step that is running
+        self._written: dict[int, Written] = {}  # by step that is running
         self._lock = threading.Lock()
         self._reading = threading.Lock()
         self._working = threading.Event()
         self._libc = ctypes.CDLL(None, use_errno=True)
-        self._known: dict[int, bool] = {}
+        self._known: dict[int, str | None] = {}
         self._known_since = 0.0
         self._own = _cgroup(os.getpid())
         self._agents = re.sub(r"^/sys/fs/cgroup(/unified)?", "", str(processes.group))
@@ -229,24 +267,35 @@ class Writers:
         if self._fd >= 0:
             threading.Thread(target=self._read, daemon=True).start()
 
-    def start(self, step: int) -> None:
+    def start(self, step: int, desk: str = "") -> None:
         with self._lock:
             if self._fd >= 0 and not self._written:
                 for place in self._places:  # each stands for its whole file system
                     self._mark(0x1, self.CLOSE_WRITE | self.MODIFY, place)
                 self._working.set()
-            self._written[step] = set()
+            new = self._written[step] = Written(desk)
+            for other in self._written.values():
+                if other.desk != desk:
+                    other.crowded = new.crowded = True
 
-    def end(self, step: int) -> set[tuple[int, int]]:
-        """Device and number of every file that others wrote since the step started."""
+    def end(self, step: int) -> Written:
+        """Who wrote what since the step started."""
         if self._fd >= 0:
             self._take()  # what the kernel noted up to now
         with self._lock:
-            written = self._written.pop(step, set())
+            written = self._written.pop(step, None) or Written("")
             if self._fd >= 0 and not self._written:
                 self._mark(0x80, 0, Path("/"))
                 self._working.clear()
             return written
+
+    def close(self) -> None:
+        """The kernel gives each user only 128 of these."""
+        with self._reading:
+            if self._fd >= 0:
+                os.close(self._fd)
+            self._fd = -1
+            self._working.clear()
 
     def _mark(self, what: int, events: int, place: Path) -> None:
         self._libc.fanotify_mark(self._fd, what | 0x100, ctypes.c_uint64(events), -100, os.fsencode(place))
@@ -254,11 +303,12 @@ class Writers:
     def _read(self) -> None:
         while self._working.wait():
             self._take()
-            time.sleep(0.05)
+            # Who wrote it can only be told while that program still runs.
+            time.sleep(0.005 if any(w.crowded for w in list(self._written.values())) else 0.05)
 
     def _take(self) -> None:
         with self._reading, contextlib.suppress(BlockingIOError):
-            while True:
+            while self._fd >= 0:
                 self._sort(os.read(self._fd, 1 << 16))
 
     def _sort(self, data: bytes) -> None:
@@ -271,24 +321,34 @@ class Writers:
             if fd < 0:
                 continue
             try:
-                other = self._known.get(pid)
-                if other is None:
-                    other = self._known[pid] = self._is_other(pid)
-                if other:
-                    info = os.fstat(fd)
-                    with self._lock:
-                        for written in self._written.values():
-                            written.add((info.st_dev, info.st_ino))
+                if pid not in self._known:
+                    self._known[pid] = self._writer(pid)
+                self._note(os.fstat(fd), self._known[pid])
             finally:
                 os.close(fd)
 
-    def _is_other(self, pid: int) -> bool:
-        """A program that ended already is taken for an agent's: those of people stay open."""
+    def _note(self, info: os.stat_result, writer: str | None) -> None:
+        if writer is None:
+            return
+        with self._lock:
+            for written in self._written.values():
+                kind = written.others if writer == PERSON else written.own if writer == written.desk else written.agents
+                kind.add((info.st_dev, info.st_ino))
+
+    def _writer(self, pid: int) -> str | None:
+        """The desktop of the agent whose program this is, PERSON for anyone else's, and None if that is not known.
+
+        A program that ended already is not known. It is taken for the agent's, because those of people stay open.
+        """
         group = _cgroup(pid)
-        if not group or group == self._agents or group.startswith(f"{self._agents}/"):
-            return False
+        if group == self._agents:
+            return ""
+        if group.startswith(f"{self._agents}/"):
+            return group.removeprefix(f"{self._agents}/").partition("/")[0].removeprefix(DESK)
         # What agentd does itself, it does for an agent.
-        return pid != os.getpid() and _parent(pid) != os.getpid() and (group != self._own or group == "/")
+        if not group or pid == os.getpid() or _parent(pid) == os.getpid() or (group == self._own and group != "/"):
+            return None
+        return PERSON
 
 
 def _cgroup(pid: int) -> str:

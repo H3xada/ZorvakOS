@@ -18,6 +18,7 @@ class AgentFeed : public QObject
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
     Q_PROPERTY(QVariantList asking READ asking NOTIFY changed)
     Q_PROPERTY(QVariantMap undoable READ undoable NOTIFY changed)
+    Q_PROPERTY(QVariantList desks READ desks NOTIFY changed)
 
 public:
     explicit AgentFeed(QObject *parent = nullptr);
@@ -30,6 +31,8 @@ public:
     // Questions of agents that wait for the owner, oldest first. See approvals.py.
     QVariantList asking() const { return m_state.value(QStringLiteral("asking")).toList(); }
     QVariantMap undoable() const { return m_state.value(QStringLiteral("undo")).toMap(); }
+    // The hidden desktops: name, agent, task, whether it waits for its turn, and whether the owner stopped it.
+    QVariantList desks() const { return m_state.value(QStringLiteral("desks")).toList(); }
 
     // The agent that uses a window at this moment, or nothing.
     Q_INVOKABLE QString userOf(const QString &caption, const QString &windowClass, bool active) const;
@@ -41,6 +44,9 @@ public:
         send(QStringLiteral("approval_answer"), {{QStringLiteral("number"), number}, {QStringLiteral("answer"), answer}});
     }
     Q_INVOKABLE void undo() { send(QStringLiteral("undo")); }
+    // Only the agent on one hidden desktop.
+    Q_INVOKABLE void stopDesk(const QString &name) { send(QStringLiteral("stop"), {{QStringLiteral("desk"), name}}); }
+    Q_INVOKABLE void resumeDesk(const QString &name) { send(QStringLiteral("resume"), {{QStringLiteral("desk"), name}}); }
 
 Q_SIGNALS:
     void changed();

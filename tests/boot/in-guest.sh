@@ -338,6 +338,46 @@ check "the files app shows, copies and changes its view" files
 sleep 2
 aictl screen shot --output "$out/files.jpg" > /dev/null 2>&1
 
+# Two agents at once, each on a hidden desktop, while the person's own stays as it is.
+cat > /var/tmp/helper << 'AGENT'
+#!/bin/bash
+file=$HOME/$AGENTD_DESK.txt
+echo > "$file"
+aictl app open kwrite "$file" > /dev/null
+aictl wait-for control Save --timeout 60 > /dev/null
+aictl screen type "written on $AGENTD_DESK"
+aictl screen press Save > /dev/null
+aictl screen shot --output "/var/tmp/$AGENTD_DESK.jpg" > /dev/null
+aictl browser open file:///var/home/tester/shop.html | grep -o 'button "Pay"'
+aictl desk list > "/var/tmp/$AGENTD_DESK.desks"
+sleep 3
+aictl screen windows
+AGENT
+chmod 755 /var/tmp/helper
+team() {
+    local before
+    before=$(aictl screen windows)
+    aictl team start one two --agent /var/tmp/helper && aictl team wait --timeout 150 > "$out/team.txt" &&
+        has 'agent-1.txt' < "$out/team.txt" && has 'agent-2.txt' < "$out/team.txt" && ! has '"failed"' < "$out/team.txt" &&
+        has "written on agent-1" < /var/home/tester/agent-1.txt && has "written on agent-2" < /var/home/tester/agent-2.txt &&
+        [[ $(grep -o 'button \\"Pay' "$out/team.txt" | wc -l) == 2 && $(aictl screen windows) == "$before" ]] && ! aictl events | grep 'Window opened.*agent-1.txt'
+}
+check "two agents work at once on hidden desktops" team
+cat /var/tmp/agent-*.desks > "$out/desks.txt"
+check "a picture of a hidden desktop" test -s /var/tmp/agent-1.jpg
+cp /var/tmp/agent-1.jpg "$out/hidden-desktop.jpg"
+printf '#!/bin/bash\nexec sleep 6666\n' > /var/tmp/sleeper && chmod 755 /var/tmp/sleeper
+stop_one() {
+    aictl team start one two --agent /var/tmp/sleeper && sleep 2 && aictl stop --desk agent-1 && sleep 1 &&
+        [[ $(pgrep -fc '^sleep 6666') == 1 ]] && aictl run true
+    local ended=$?
+    aictl stop --desk agent-2
+    return "$ended"
+}
+check "one agent of a team is stopped alone" stop_one
+no_rest() { sleep 1; ! pgrep -af '^kwin_wayland --virtual' && ! grep /run/agentd/desks /proc/mounts && ! ls -A /run/agentd/desks | grep .; }
+check "nothing of a hidden desktop stays behind" no_rest
+
 # Settings and the store.
 settings() {
     aictl setting list > "$out/settings.json" && aictl setting change '{"night light": "on", "volume": "35", "screen-off": "30"}' &&

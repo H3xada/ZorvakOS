@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 CHROMIUM = os.environ.get("ZORVAK_CHROMIUM", "chromium-browser").split()
+# Of the person's browser, not taken to a hidden desktop: caches, its lock, and which tabs were open.
+LEFT_OUT = ["*Cache*", "Singleton*", "Sessions", "Service Worker", "Crash Reports", "component_crx_cache",
+            "optimization_guide*", "OnDeviceHeadSuggestModel", "Safe Browsing*", "Snapshots"]  # fmt: skip
 LIMIT = 256 * 1024 * 1024  # a page's pictures and answers can be large
 OPTIONS = [
     "--class=zorvak-browser", "--no-first-run", "--no-default-browser-check", "--ozone-platform-hint=auto",
@@ -31,7 +34,22 @@ def socket_path(runtime: str | None = None) -> Path:
 
 
 def profile() -> Path:
-    return Path.home() / ".local/share/zorvak-browser"
+    """The browser's own folder. On a hidden desktop that is a copy, because Chromium lets only one use a folder."""
+    usual = Path.home() / ".local/share/zorvak-browser"
+    own = os.environ.get("ZORVAK_BROWSER_PROFILE")
+    if own is None:
+        return usual
+    if not Path(own).exists():
+        Path(own).parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if usual.is_dir():  # with the person's sign-ins, without what it can fetch again
+            shutil.copytree(usual, own, symlinks=True, ignore=shutil.ignore_patterns(*LEFT_OUT),
+                            copy_function=_copy, ignore_dangling_symlinks=True)  # fmt: skip
+    return Path(own)
+
+
+def _copy(source: str, target: str) -> None:
+    with contextlib.suppress(FileNotFoundError):  # the person's browser is open and just deleted it
+        shutil.copy2(source, target)
 
 
 class Host:
@@ -113,6 +131,8 @@ async def run(arguments: list[str]) -> int:
         os.dup2(spare[0], 3)
         os.dup2(spare[1], 4)
         own = [f"--user-data-dir={profile()}", "--remote-debugging-pipe"]
+        if "ZORVAK_BROWSER_PROFILE" in os.environ:  # a copy of an open browser looks like one that crashed
+            own.append("--hide-crash-restore-bubble")
         options = [a for a in arguments if a.startswith("-")]
         os.execv(command, [command, *CHROMIUM[1:], *OPTIONS, *own, *options, *addresses])
     os.close(commands_out)

@@ -20,8 +20,9 @@ import threading
 import time
 from pathlib import Path
 
-from .changes import Change, Comparison, TooMany, Writers, difference
+from .changes import ITS_OWN, Change, Comparison, TooMany, Writers, Written, difference
 from .config import Config
+from .desktop import current_desk
 from .feed import OWNER, UNSAID, agent_name, words
 from .hiding import redact
 from .processes import Processes
@@ -37,14 +38,14 @@ FICLONE = 0x40049409
 LOOKING = {"list", "read", "find", "get", "search", "tree", "shot", "watch", "windows", "status", "details", "progress",
            "tabs", "requests", "response", "picture", "commands", "output", "prefixes", "preview"}  # fmt: skip
 LOOKS = {"log", "status", "restore_points", "overview", "find_actions", "events", "system_log", "background_show", "timeline_show",
-         "permission_show", "phone_show"}  # fmt: skip
+         "permission_show", "phone_show", "team_wait"}  # fmt: skip
 # These do something, but nothing that would have to be taken back.
 HARMLESS = {"wait_for", "stop", "resume", "app_open", "app_show", "setting_show", "screen_focus", "screen_scroll",
             "files_open", "files_select", "files_tab", "files_filter", "editor_open", "browser_open", "browser_tab", "shell_close",
             "fork_create", "timeline_settings", "person_ask", "permission_set", "approval_answer", "phone_on",
             "phone_off", "phone_pair", "phone_remove", "memory_switch",
             "model_start", "model_stop", "app_bring", "skill_run", "skill_suggest", "automation_run", "task_run",
-            "teach_start", "teach_stop"}  # fmt: skip
+            "teach_start", "teach_stop", "desk_open", "desk_use", "desk_close", "team_start"}  # fmt: skip
 PROGRAM = "What the program did then, and anything it sent, can't be taken back from here."
 WEBSITE = "What the website got can't be taken back."
 WHY_NOT = {
@@ -63,6 +64,7 @@ SEEN = ("screen_", "browser_", "app_open", "app_bring", "app_show", "exe_run", "
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS steps (
     id INTEGER PRIMARY KEY, started REAL NOT NULL, ended REAL, agent TEXT NOT NULL, owner INTEGER NOT NULL,
+    desk TEXT NOT NULL,
     action TEXT NOT NULL, args TEXT NOT NULL, text TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
     back TEXT NOT NULL DEFAULT 'running', why TEXT NOT NULL DEFAULT '', reverse TEXT NOT NULL DEFAULT '[]',
     marks TEXT NOT NULL DEFAULT '[]', undone INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0,
@@ -154,14 +156,14 @@ class History:
         if (action in UNSAID and action not in ("stop", "resume")) or (action.startswith("timeline_") and only_looks(action)):
             return
         self.write(
-            "INSERT OR REPLACE INTO steps (id, started, agent, owner, action, args, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            number, time.time(), agent_name("" if agent == OWNER and not owner else agent), owner, action,
+            "INSERT OR REPLACE INTO steps (id, started, agent, owner, desk, action, args, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            number, time.time(), agent_name("" if agent == OWNER and not owner else agent), owner, _here(), action,
             json.dumps(_shorter(args), ensure_ascii=False, default=str), words(action, args, running=False),
         )  # fmt: skip
 
     def changing(self, number: int) -> None:
         """Before a step that may change any file."""
-        self._writers.start(number)
+        self._writers.start(number, _here())
 
     def goes_on(self, number: int) -> None:
         """The step only started something; finished() is called when that ends."""
@@ -198,7 +200,7 @@ class History:
             self._writers.end(number)
             self._settle_step(number, "unknown", "What it changed could not be worked out.")
         if step["action"].startswith(SEEN) and not only_looks(step["action"]) and self.pictures_on and self._ask_picture:
-            self._ask_picture(number)
+            self._ask_picture(number, step["desk"])
 
     def _judge(self, step: dict, error: str) -> None:
         number, action = step["id"], step["action"]
@@ -232,7 +234,7 @@ class History:
         comparison.place(self._undo.dir / str(number) / "etc", self._config.etc, str(self._config.etc))
         for change in comparison.found.values():
             if own is None:
-                change.theirs = _written_by_others(change.now, None, written)
+                change.theirs = written.who(change.now)
         if own is not None or "home" not in record["covers"]:
             self._save(number, list(comparison.found.values()))
             shutil.rmtree(self.dir / "kept" / str(number), ignore_errors=True)
@@ -261,7 +263,7 @@ class History:
             if job is None:
                 return
 
-    def _compare_home(self, number: int, action: str, after: Path, comparison: Comparison, written: set) -> None:
+    def _compare_home(self, number: int, action: str, after: Path, comparison: Comparison, written: Written) -> None:
         before = self._undo.snapshots / str(number)
         try:
             known = set(comparison.found)
@@ -269,7 +271,7 @@ class History:
             device = self._config.home.stat().st_dev
             for path, change in comparison.found.items():
                 if path not in known:
-                    change.theirs = _written_by_others(change.now, device, written)
+                    change.theirs = written.who(change.now, device)
             self._save(number, list(comparison.found.values()))
         finally:
             self._undo.pinned.discard(number)
@@ -290,7 +292,7 @@ class History:
             if change.source is not None:
                 self._keep(change.source, folder / str(index))
                 size += (folder / str(index)).stat().st_blocks * 512
-            diff = difference(change) if index < MOST_DIFFS and not change.theirs else ""
+            diff = difference(change) if index < MOST_DIFFS and change.theirs in ITS_OWN else ""
             size += ROW + len(diff)
             path = os.fsencode(change.path).decode("utf-8", "surrogateescape").encode("utf-8", "backslashreplace").decode()
             if path == change.path:  # a name that is not text cannot be shown or given to an action
@@ -300,7 +302,7 @@ class History:
             self._db.execute("DELETE FROM changes WHERE step = ?", (number,))
             self._db.executemany("INSERT INTO changes VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
             self._db.execute("UPDATE steps SET files = ?, bytes = ? WHERE id = ?",
-                             (sum(not c.theirs for c in changes), size, number))  # fmt: skip
+                             (sum(c.theirs in ITS_OWN for c in changes), size, number))  # fmt: skip
             self._db.execute("COMMIT")
 
     def _keep(self, source: Path, target: Path) -> None:
@@ -422,21 +424,13 @@ class History:
         return len(steps)
 
 
+def _here() -> str:
+    desk = current_desk()
+    return desk.name if desk is not None else ""
+
+
 def _only_read(step: dict) -> bool:
     return step["action"] == "shell_session" and not json.loads(step["args"]).get("input")
-
-
-def _written_by_others(now: Path, device: int | None, written: set[tuple[int, int]]) -> bool:
-    """The device is that of the live folder when the file is looked at in a snapshot of it."""
-    if not written:
-        return False
-    # Databases write into helper files next to them in ways the kernel does not report.
-    for path in (now, *(Path(str(now).removesuffix(end)) for end in ("-wal", "-shm", "-journal") if str(now).endswith(end))):
-        with contextlib.suppress(OSError):
-            info = os.lstat(path)
-            if (device or info.st_dev, info.st_ino) in written:
-                return True
-    return False
 
 
 def _shorter(value):

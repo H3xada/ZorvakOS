@@ -202,5 +202,5 @@ class PermissionActions(Base):
             about |= self._about_page(action, args)
         elif action.startswith("screen_"):
             with contextlib.suppress(OSError):
-                about["screen"] = (self._config.socket.parent / "screen.txt").read_text(errors="replace")
+                about["screen"] = self._watch.screen_file.read_text(errors="replace")
         return about

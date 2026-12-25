@@ -266,7 +266,7 @@ class AutomationActions(Base):
                     self._start_run(name, {"file": str(path), "file_name": path.name})
 
     def _event_happened(self, event: dict) -> None:
-        if event["kind"] == "automation":
+        if event["kind"] == "automation" or event.get("desk"):  # what happens on a hidden desktop is that agent's own
             return
         for name, automation in list(self._automations.items()):
             trigger = automation["trigger"]

@@ -413,7 +413,7 @@ def test_pictures_are_kept_until_turned_off_or_cleared(call, home, server, confi
     from base64 import b64encode
 
     store, asked = server.service.history, []
-    store._ask_picture = asked.append
+    store._ask_picture = lambda step, desk: asked.append(step)
     call("file_write", path=f"{home}/a", content="a")
     with pytest.raises(AgentdError):
         call("screen_press", name="OK")

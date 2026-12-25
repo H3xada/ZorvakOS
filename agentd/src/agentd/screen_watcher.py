@@ -582,6 +582,33 @@ def follow_notifications() -> dbus.bus.BusConnection:
     return bus
 
 
+class Notifications(dbus.service.Object):
+    """Takes the notifications on a hidden desktop, which has nothing else that would show them."""
+
+    NAME = "org.freedesktop.Notifications"
+
+    def __init__(self, bus):
+        super().__init__(dbus.service.BusName(self.NAME, bus), "/org/freedesktop/Notifications")
+        self._number = 0
+
+    @dbus.service.method(NAME, in_signature="susssasa{sv}i", out_signature="u")
+    def Notify(self, app, replaces, icon, summary, body, actions, hints, timeout):  # noqa: N802
+        self._number += 1
+        return replaces or self._number  # follow_notifications hears it
+
+    @dbus.service.method(NAME, in_signature="u")
+    def CloseNotification(self, number) -> None:  # noqa: N802
+        pass
+
+    @dbus.service.method(NAME, out_signature="as")
+    def GetCapabilities(self):  # noqa: N802
+        return ["body"]
+
+    @dbus.service.method(NAME, out_signature="ssss")
+    def GetServerInformation(self):  # noqa: N802
+        return "ZorvakOS", "ZorvakOS", "1", "1.2"
+
+
 def ask_programs_to_describe(bus) -> None:
     """Programs only describe their controls while the desktop says that someone wants to know."""
     status = dbus.Interface(bus.get_object("org.a11y.Bus", "/org/a11y/bus"), "org.freedesktop.DBus.Properties")
@@ -643,6 +670,7 @@ def main() -> None:
     bus = dbus.SessionBus()
     bus.call_on_disconnection(lambda _: _loop.quit())
     ask_programs_to_describe(bus)
+    notifications = Notifications(bus) if "AGENTD_DESK" in os.environ else None  # noqa: F841 - it answers while it exists
     watcher = Watcher(bus)
     follow_windows(bus, watcher)
     listener = Atspi.EventListener.new(watcher.touch)

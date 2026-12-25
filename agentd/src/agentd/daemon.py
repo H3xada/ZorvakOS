@@ -17,7 +17,10 @@ from pathlib import Path
 
 from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, OWNER_ONLY, Actions, all_actions
 from .approvals import PATIENT, Approvals, Refused
+from .base import ActionError
 from .config import Config
+from .desks import Desks
+from .desktop import current_desk, on
 from .feed import HANDS, OWNER, Feed, words
 from .hiding import hide, redact
 from .journal import Journal
@@ -33,6 +36,8 @@ CHANGES = ("setting_", "memory_", "model_", "background_", "app_", "system_", "n
 # the keyboard, such a press does not count.
 HANDS_OFF = 1.5
 SHELLS = {"bash", "sh", "zsh", "fish", "dash", "systemd", "init", "sudo", "su"}
+# These are about the desktop of the person, also when an agent on a hidden one asks.
+AT_THE_PERSON = {"teach_status", "teach_stop", "skill_suggest"}
 log = logging.getLogger("agentd")
 
 
@@ -44,16 +49,17 @@ class Service:
         self.watch = Watch(config, self.processes)
         self.actions = Actions(config, self.journal, self.processes)
         self.actions._news = self.watch.news
-        self.actions._watch = self.watch
+        self.actions._person_watch = self.watch
         self.actions._run_step = self._run
+        self.desks = self.actions._desks = Desks(config, self.processes, self.watch.news, self._desk_started)
         self.history = self.actions._history
-        self.history._ask_picture = self.watch.take_picture
+        self.history._ask_picture = self._take_picture
         self.watch.on_picture = self.history.picture
         self.approvals = Approvals(lambda: self.processes.stopped, self.watch.news.add, lambda: self.feed.touch())
         self.actions._approvals = self.approvals
         self.actions._who = _reader
         self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records, self.approvals.open,
-                         self.history.knows)
+                         self.history.knows, self.actions._desk_states)
         self._hands, self._hands_used = 0, float("-inf")  # steps of agents with mouse or keyboard now, and the last one
         self._counting = threading.Lock()
         self._agents: set[int] = set()  # programs that started an MCP server, so what they start is theirs
@@ -63,35 +69,72 @@ class Service:
         # The Settings and Store apps watch this file, to show what an agent changed right away.
         self._changed = config.socket.parent / "changed"
 
+    def _desk_started(self) -> None:
+        self.actions._watch.on_picture = self.history.picture
+        self._follow_programs()
+
+    def _take_picture(self, step: int, desk: str) -> None:
+        with contextlib.suppress(ActionError):  # it closed meanwhile
+            watch = self.desks.get(desk).watch if desk else self.watch
+            if watch is not None:
+                watch.take_picture(step)
+
+    def _follow_programs(self) -> None:
+        """Hear what happens in ZorvakOS's own programs on this desktop."""
+        self.actions._follow_browser()
+        self.actions._follow_apps()
+        self.actions._follow_files()
+
     def handle(self, request: dict, pid: int, uid: int) -> dict:
         if request["action"] == "adopt":
             return self._adopt(pid)
-        caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
+        caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid,
+                  "desk": request.get("desk", "")}  # fmt: skip
         if caller["via"] == "phone":
             caller["via"] = "mcp"  # only the line for phones, which checks who it is, may say so
         if caller["via"] == "app":
             return self._run_for_app(request["action"], request.get("args", {}), caller)
         if caller["via"] == "mcp":
             self._remember_agent(pid)
-        self.watch.agent_works()
         reply = self._run(request["action"], request.get("args", {}), caller)
-        news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
+        with on(self._where(caller)):
+            news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
         return {**reply, "news": news} if news else reply
 
+    def _where(self, caller: dict):
+        """The hidden desktop the caller works on, if any; also for what is only said about it."""
+        try:
+            return self.desks.of(caller)
+        except ActionError:
+            return None
+
     def _run(self, action: str, args: dict, caller: dict) -> dict:
+        with on(None if action in AT_THE_PERSON else self._where(caller)):
+            return self._run_there(action, args, caller)
+
+    def _run_there(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
-        shown = hide(action, args)
-        self.journal.write(action_id, "start", action=action, args=shown, **caller)
-        self.feed.started(action_id, action, shown, caller["agent"])
-        owner = caller["agent"] == OWNER and caller["via"] in ("cli", "app", "phone") and not self.processes.contains(caller["pid"])
+        desk = current_desk()
+        shown, there = hide(action, args), desk.name if desk is not None else ""
+        about = {k: v for k, v in caller.items() if k not in ("desk", "named_desk")}
+        self.journal.write(action_id, "start", action=action, args=shown, **about, desk=there)
+        self.feed.started(action_id, action, shown, caller["agent"], there)
+        by_hand = caller["agent"] == OWNER and caller["via"] in ("cli", "app", "phone")
+        owner = by_hand and not self.processes.contains(caller["pid"])
         self.history.started(action_id, action, shown, caller["agent"], owner)
         try:
             self._check(action, args, caller["via"], caller["pid"])
+            self.desks.of(caller)  # says so when that desktop does not exist
+            watch = self.actions._watch
+            if watch is not None:
+                watch.agent_works()
             self.actions._current.id, self.actions._current.caller = action_id, caller
             is_agent = self._is_agent(caller["via"], caller["pid"])
             if is_agent:
                 self._ask_first(action, args, caller)
-            with self._using_hands() if is_agent and action in HANDS else contextlib.nullcontext():
+            # What the owner's buttons are on is the person's desktop, out of reach from a hidden one.
+            uses_hands = is_agent and desk is None and action in HANDS
+            with self._using_hands() if uses_hands else contextlib.nullcontext():
                 result = getattr(self.actions, action)(**args)
         except Exception as error:
             message = str(error) or type(error).__name__
@@ -110,6 +153,10 @@ class Service:
 
     def _run_for_app(self, action: str, args: dict, caller: dict) -> dict:
         """What a person does in the Settings and Store apps. What only looks is not worth a line in the log."""
+        with on(self._where(caller)):
+            return self._run_for_app_there(action, args, caller)
+
+    def _run_for_app_there(self, action: str, args: dict, caller: dict) -> dict:
         if self.processes.contains(caller["pid"]):
             caller["via"] = "mcp"  # an agent opened the app itself, so it stops with the agents
         if action not in APP_LOOKS:
@@ -182,6 +229,7 @@ class Service:
             if self.processes.stopped:
                 raise Stopped
             self.processes.adopt(pid)
+            self.desks.adopted(pid)
             self._stay_awake(pid)
         except Exception as error:
             return {"ok": False, "error": str(error)}
@@ -260,9 +308,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with Server(Config()) as server:
         server.service.watch.start()
-        server.service.actions._follow_browser()
-        server.service.actions._follow_apps()
-        server.service.actions._follow_files()
+        server.service._follow_programs()
         server.service.actions._phones.start()
         server.service.actions._follow_automations()
         log.info("agentd is ready")

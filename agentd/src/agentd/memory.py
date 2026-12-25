@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from .base import ActionError, Base
-from .desktop import find_desktop
+from .desktop import find_desktop, on
 from .feed import OWNER, agent_name
 from .secrets import looks_secret
 
@@ -121,7 +121,8 @@ class MemoryActions(Base):
         uid = self._current.caller["uid"]
         if uid == 0:
             try:
-                uid = pwd.getpwnam(find_desktop().user).pw_uid
+                with on(None):
+                    uid = pwd.getpwnam(find_desktop().user).pw_uid
             except RuntimeError:
                 pass  # nobody is signed in
         return uid

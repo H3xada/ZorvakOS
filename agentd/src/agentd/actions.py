@@ -8,7 +8,8 @@ web.py the browser, memory.py what agents remember, skills.py, automations.py an
 teaching.py what is done again, timeline.py the time machine, apps.py the terminal and
 editor that people see, files.py the file manager, approvals.py what agents have to ask a
 person first, phone.py the paired phones, machine.py the layers under the desktop,
-models.py open AI models, and work.py what makes agents need fewer steps.
+models.py open AI models, work.py what makes agents need fewer steps, and teams.py
+several agents at once.
 """
 
 import base64
@@ -23,22 +24,24 @@ from typing import Literal
 from .approvals import PermissionActions
 from .apps import AppActions
 from .automations import AutomationActions
-from .base import ActionError, system
+from .base import ActionError, PerDesktop, system
 from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
 from .memory import MemoryActions
 from .models import ModelActions
 from .phone import PhoneActions
+from .processes import environment
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .skills import SkillActions
 from .store import StoreActions
 from .teaching import TeachActions
+from .teams import TeamActions
 from .timeline import TimelineActions
 from .way_back import plan
 from .web import WebActions
-from .windows_apps import proton_env
+from .windows_apps import programs_in, proton_env
 from .work import WorkActions
 
 PREFIXES = ".local/share/agentd/prefixes"
@@ -61,13 +64,11 @@ ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", 
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
+    MachineActions, WorkActions, TeamActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
     MemoryActions, PermissionActions, PhoneActions, TimelineActions, ModelActions, SkillActions, AutomationActions,
     TeachActions,
 ):  # fmt: skip
-    def __init__(self, *args):
-        super().__init__(*args)
-        self._screen = Screen(self._processes)
+    _screen = PerDesktop(lambda actions: Screen(actions._processes))
 
     # Shell
 
@@ -194,11 +195,22 @@ class Actions(
             raise ActionError(f"{target} does not exist")
         folder = self._prefix(prefix)
         proton = proton_env(folder, find_desktop().home)
+        self._check_free(folder)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
         self._history.goes_on(self._id)
         started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton, self._history.finished)
         return {**started, "c_drive": str(folder / "drive_c")}
+
+    @staticmethod
+    def _check_free(folder: Path) -> None:
+        """One Windows folder shows its windows on one desktop: that of the first program in it."""
+        here = find_desktop().env["XDG_RUNTIME_DIR"]
+        for pid in programs_in(folder):
+            there = environment(pid).get("XDG_RUNTIME_DIR", here)
+            if there != here:
+                raise ActionError(f"A program in the Windows folder {folder.name} is open on another desktop; "
+                                  "use another prefix, or close it there")  # fmt: skip
 
     def exe_prefixes(self) -> list[str]:
         """List the Windows folders that exist."""
@@ -297,7 +309,7 @@ class Actions(
 
     def setting_set(self, file: str, group: str, key: str, value: str) -> str:
         """Change a KDE setting. Some programs only notice after a restart. Can be undone."""
-        path = Path(file) if file.startswith("/") else find_desktop().home / ".config" / file
+        path = Path(file) if file.startswith("/") else self._person_desktop().home / ".config" / file
         self._keep(f"set {file} {key}", [path])
         self._as_desktop_user(
             "kwriteconfig6", "--notify", "--file", file, "--group", group, "--key", key, "--", value
@@ -329,7 +341,7 @@ class Actions(
         return self.background_set(now["default"], now["default_lock"])
 
     def _as_desktop_user(self, *command: str) -> str:
-        desktop = find_desktop()
+        desktop = self._person_desktop()  # settings and backgrounds are not those of a hidden desktop
         result = self._processes.run(list(command), user=desktop.user, env=desktop.env, timeout=30)
         if result["exit_code"] != 0:
             raise ActionError(result["stderr"].strip() or f"{command[0]} failed")
@@ -406,8 +418,11 @@ class Actions(
         Undoing a command puts back the files it changed in home folders and
         /etc. Files that somebody changed since stay as they are, and the
         answer names them. timeline_go_back goes back further.
+
+        While several agents work at once, each undoes only its own actions.
+        The owner's undo takes the latest of everyone.
         """
-        pending = [r for r in self._undo.records() if not r["undone"] and not r.get("safety")][:steps]
+        pending = [r for r in self._undo.records() if not r["undone"] and not r.get("safety") and self._is_own(r.get("desk", ""))][:steps]
         if not pending:
             raise ActionError("There is nothing to undo")
         self._history.settle()
@@ -439,13 +454,13 @@ class Actions(
         if record["kind"] != "checkpoint":
             raise ActionError(f"Action {action_id} has no full restore point; use undo")
         self._safety_checkpoint(f"before restoring {action_id}")
-        self._put_back(record)
+        self._put_back(record, whole=True)
         return f"Restored {', '.join(record['covers'])} from before action {action_id}"
 
     def _safety_checkpoint(self, label: str) -> None:
         self._undo.checkpoint(self._id, label, safety=True)
 
-    def _put_back(self, record: dict) -> None:
+    def _put_back(self, record: dict, whole: bool = False) -> None:
         if record["kind"] == "reverse":
             self._current.collecting = []
             try:
@@ -453,6 +468,11 @@ class Actions(
             finally:
                 self._current.collecting = None
             return
+        if record["kind"] == "checkpoint" and not whole and self._undo.is_shared(record):
+            raise ActionError(
+                f"Others worked since action {record['id']}, and what it changed cannot be told from what they did. "
+                f"'restore {record['id']}' puts everything back to before it, also their work"
+            )
         covered = self._undo.restore(record)
         self._notice_files(["/etc/systemd/"] if record["kind"] == "checkpoint" else covered)
 
@@ -466,15 +486,23 @@ class Actions(
                 if shutil.which(command[0]):
                     subprocess.run(command, capture_output=True)
 
-    def stop(self) -> str:
-        """Stop every agent and everything they started, until the owner resumes."""
+    def stop(self, desk: str = "") -> str:
+        """Stop every agent and everything they started, until the owner resumes.
+
+        With the name of a hidden desktop, only the agent there and what it started.
+        """
+        if desk:
+            self._stop_desk(desk)
+            return f"The agent on {desk} is stopped"
         self._processes.stop_all()
         self._approvals.forget()
         return "Agents are stopped"
 
-    def resume(self) -> str:
-        """Let agents work again after a stop. Only for the owner."""
-        self._processes.resume()
+    def resume(self, desk: str = "") -> str:
+        """Let agents work again after a stop, or only the one of a hidden desktop. Only for the owner."""
+        if desk and desk not in self._processes.stopped_desks:
+            raise ActionError(f"No agent on {desk} is stopped")
+        self._processes.resume(desk)
         return "Agents can work again"
 
 
@@ -488,7 +516,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions,
+                      WorkActions, TeamActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions,
                       ModelActions, SkillActions, AutomationActions, TeachActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")

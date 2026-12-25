@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .base import ActionError, system
-from .desktop import Desktop, find_desktop
+from .desktop import Desktop, find_desktop, on
 
 SCHEMAS = Path("/usr/share/config.kcfg")
 PROGRAMS = [Path("/usr/share/applications"), Path("/var/lib/flatpak/exports/share/applications")]
@@ -166,7 +166,8 @@ class Settings:
         with self._lock:
             if self._desktop is None:
                 try:
-                    self._desktop = find_desktop()
+                    with on(None):  # the settings are the person's, wherever the agent works
+                        self._desktop = find_desktop()
                 except RuntimeError as error:
                     raise ActionError(str(error)) from None
             return self._desktop
