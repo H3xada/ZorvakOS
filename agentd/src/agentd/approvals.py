@@ -15,7 +15,7 @@ from typing import Literal
 
 from .base import ActionError, Base
 from .feed import agent_name
-from .permissions import KINDS, Permissions, plain
+from .permissions import CONTROL, KINDS, Permissions, plain
 from .processes import Stopped
 
 WAIT = 45  # seconds an agent waits for an answer; Codex gives up on a tool after 60
@@ -101,7 +101,7 @@ class Approvals:
                 raise ActionError(f"Question {number} is not open any more")
             question["answer"], question["left"] = answer, time.monotonic()
             if answer == "hour":
-                for kind in question["kinds"]:
+                for kind in set(question["kinds"]) - {CONTROL}:
                     self._allowed[question["who"], kind] = time.monotonic() + HOUR
             waited_for = question["waiting"] > 0
             self._lock.notify_all()

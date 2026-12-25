@@ -151,6 +151,14 @@ def test_a_late_yes_is_news_and_lets_the_same_call_through(server, home, monkeyp
     assert not (home / "a").exists()
 
 
+def test_an_hour_never_covers_agentd_itself(answering, home, monkeypatch):
+    owner("permission_set", level="ask", ask_about=["delete"])
+    answering("hour", "shell_run", command="true agentd.service")
+    monkeypatch.setattr(approvals, "WAIT", 0.1)
+    with pytest.raises(AgentdError, match="waits for the person"):
+        agent("shell_run", command="true  agentd.service")
+
+
 def test_an_hour_is_for_one_agent_and_one_kind(answering, home, monkeypatch):
     for name in "abc":
         (home / name).write_text("x")
