@@ -49,6 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         model: [minicpm5-2b, qwen3.5-4b, qwen3.5-9b, gpt-oss-20b]
+        part: [work, letters]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -78,6 +79,6 @@ jobs:
           time sudo -u runner aictl model start || { sudo journalctl -u zorvak-model --no-pager | tail -50; exit 1; }
           sudo -u runner aictl model list | head -30; ls -la /run/zorvak-model
       - name: Let it work
-        run: sudo -u runner python3 tests/models/try.py ${{ matrix.model }}
+        run: sudo -u runner python3 tests/models/try.py ${{ matrix.model }} ${{ matrix.part }}
       - if: always()
         run: sudo journalctl -u zorvak-model --no-pager -o cat | grep -E "eval time|error|memory" | tail -40; free -m
