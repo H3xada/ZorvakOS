@@ -62,6 +62,15 @@ def label_of(field: Control, controls: list[Control]) -> str:
     return _one_line(near.name) if near is not None and near.role == "label" else ""
 
 
+def without_text(name: str, text: str) -> str:
+    """The name of a field without what was typed: editors call a new text "Untitled (its first line)"."""
+    text = _one_line(text)
+    own, _, added = name.removesuffix(")").rpartition(" (")
+    if name.endswith(")") and own and text.startswith(added.rstrip("….")):
+        return own
+    return "" if name == text else name
+
+
 def _one_line(text: str) -> str:
     return SPLIT.sub(" ", text).strip()
 
@@ -249,6 +258,7 @@ class Learner:
 
     def _tell_field(self, submit: bool) -> None:
         control, name, program = self._field
+        name = without_text(name, self._text) if self._text.strip() else name
         shown = self._windows.get(control.window, {})
         on_page = bool(control.middle) and self._on_page(control.middle, control.window)
         event = {"app": shown.get("app", ""), "opens": shown.get("file", ""), "program": program, "name": name,

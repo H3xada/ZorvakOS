@@ -221,6 +221,13 @@ def test_text_is_read_from_its_field_and_passwords_never_are(lesson):
     assert "1234" not in repr(lesson.told) and lesson.told[-1]["submit"]
 
 
+def test_a_field_that_is_named_after_its_text_is_found_again(pointing):
+    assert pointing.without_text("Untitled (hi)", "hi") == "Untitled"
+    assert pointing.without_text("Untitled (Dear Ann, all…)", "Dear Ann, all is\nwell") == "Untitled"
+    assert pointing.without_text("Phone (work)", "123") == "Phone (work)"
+    assert pointing.without_text("Dear Ann", "Dear Ann") == ""
+
+
 def test_a_dialog_that_closes_keeps_the_text_that_was_read_last(lesson):
     lesson.learner.typing()
     lesson.see("name", name="Ann")
