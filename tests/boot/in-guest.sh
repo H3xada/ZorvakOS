@@ -130,6 +130,27 @@ mcp() {
 }
 check "MCP server answers" mcp
 
+# An open model, with one that is tiny and talks nonsense in place of a real one.
+model_ready() {
+    local models=/var/lib/zorvak-models
+    mkdir -p $models/tiny && cp "$out/tiny.gguf" $models/tiny/ && chmod -R a+rX $models &&
+        echo '{"source": "", "license": "none", "size": 1, "file": "tiny.gguf"}' > $models/tiny/about.json &&
+        aictl model use tiny && aictl model start | has '"context": 16384'
+}
+check "an open model starts in its sandbox" model_ready
+model_answers() {
+    curl -sS --fail --unix-socket /run/zorvak-model/model.sock http://localhost/v1/chat/completions \
+        -d '{"messages": [{"role": "user", "content": "hi"}], "max_tokens": 5}' | jq -e '.choices[0].message'
+}
+check "the open model answers" model_answers
+model_private() {
+    ! runuser -u nobody -- curl -sS --unix-socket /run/zorvak-model/model.sock http://localhost/health &&
+        [[ $(readlink "/proc/$(systemctl show -P MainPID zorvak-model.service)/ns/net") != $(readlink /proc/self/ns/net) ]]
+}
+check "only administrators reach the model, and it has no network" model_private
+{ journalctl -q -b --no-pager -o cat -u zorvak-model.service; /usr/libexec/zorvak-llama/llama-server --list-devices; } > "$out/model.txt" 2>&1
+aictl model remove tiny > /dev/null
+
 # How much one call for many actions saves, before any AI model time.
 steps=$(jq -nc '[range(20) | {action: "file_read", args: {path: "/etc/os-release"}}]')
 start=$(milliseconds)

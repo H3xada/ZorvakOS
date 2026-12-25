@@ -115,10 +115,11 @@ def _told(news: list[str]) -> list[str]:
     return ["Since your last step:\n" + "\n".join(f"- {line}" for line in news)] if news else []
 
 
-def build() -> MCPServer:
+def build(names: list[str] | None = None) -> MCPServer:
     server = MCPServer("zorvakos", instructions=INSTRUCTIONS)
     actions = all_actions()
-    names = [n for n in actions if n not in OWNER_ONLY] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
+    if names is None:
+        names = [n for n in actions if n not in OWNER_ONLY] if os.environ.get("AGENTD_TOOLS") == "all" else CORE
     for name in names:
         function = actions[name]
         server.add_tool(

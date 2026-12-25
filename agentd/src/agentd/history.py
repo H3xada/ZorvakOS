@@ -42,7 +42,8 @@ LOOKS = {"log", "status", "restore_points", "overview", "find_actions", "events"
 HARMLESS = {"wait_for", "stop", "resume", "app_open", "app_show", "setting_show", "screen_focus", "screen_scroll",
             "files_open", "files_select", "files_tab", "files_filter", "editor_open", "browser_open", "browser_tab", "shell_close",
             "fork_create", "timeline_settings", "person_ask", "permission_set", "approval_answer", "phone_on",
-            "phone_off", "phone_pair", "phone_remove", "memory_switch"}  # fmt: skip
+            "phone_off", "phone_pair", "phone_remove", "memory_switch",
+            "model_start", "model_stop"}  # fmt: skip
 PROGRAM = "What the program did then, and anything it sent, can't be taken back from here."
 WEBSITE = "What the website got can't be taken back."
 WHY_NOT = {

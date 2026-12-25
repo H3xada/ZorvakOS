@@ -27,7 +27,7 @@ from .watch import Watch
 
 MAX_REQUEST = 64 * 1024 * 1024
 # Actions that change what the Settings and Store apps show.
-CHANGES = ("setting_", "memory_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume",
+CHANGES = ("setting_", "memory_", "model_", "background_", "app_", "system_", "network_", "undo", "restore", "stop", "resume",
            "permission_", "approval_", "phone_", "timeline_")  # fmt: skip
 # An agent could press a button that is meant for the owner. So right after it used the mouse or
 # the keyboard, such a press does not count.

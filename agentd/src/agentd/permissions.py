@@ -35,7 +35,7 @@ READ_ONLY = {
     "browser_picture", "background_show", "shell_list", "shell_read", "editor_list", "editor_read",
     "files_read", "files_commands",
     "setting_list", "setting_find", "network_wifi_list", "app_details", "app_progress",
-    "permission_show", "approval_list", "phone_show", "memory_find",
+    "permission_show", "approval_list", "phone_show", "memory_find", "model_list",
     "timeline_list", "timeline_show", "timeline_picture", "timeline_preview", "timeline_status",
 }  # fmt: skip
 # These change nothing themselves. The steps of a batch are looked at one by one.
@@ -43,10 +43,10 @@ HARMLESS = READ_ONLY | {"batch", "stop", "wait_for", "person_ask", "screen_focus
 
 KIND_OF = {
     "file_delete": {"delete"}, "exe_reset": {"delete"}, "fork_discard": {"delete"},
-    "memory_forget": {"delete"}, "memory_forget_all": {"delete"}, "timeline_clear": {"delete"},
+    "memory_forget": {"delete"}, "memory_forget_all": {"delete"}, "timeline_clear": {"delete"}, "model_remove": {"delete"},
     "disk_format": {"delete", "system"}, "user_remove": {"delete", "system"},
     "user_password": {"passwords", "system"}, "user_add": {"system"}, "browser_upload": {"send"},
-    **dict.fromkeys(["app_install", "app_remove", "app_update", "exe_run"], {"install"}),
+    **dict.fromkeys(["app_install", "app_remove", "app_update", "exe_run", "model_install"], {"install"}),
     **dict.fromkeys(["package_install", "package_remove", "package_restore"], {"install", "system"}),
     **dict.fromkeys(
         ["boot_arguments", "disk_mount", "disk_unmount", "kernel_module", "kernel_setting_set", "network_firewall",

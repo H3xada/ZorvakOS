@@ -1,0 +1,33 @@
+# Runs the chosen open AI model. Started by agentd when an agent needs it. Model
+# files come from anyone on the internet, so what reads them has no network, no
+# rights and no sight of anyone's files.
+[Unit]
+Description=Open AI model for agents on this computer
+ConditionPathExists=/var/lib/zorvak-models/current/about.json
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/zorvak-model
+# Only administrators may use it, like the rest of the agent control.
+ExecStartPost=+/bin/sh -c 'until [ -S /run/zorvak-model/model.sock ]; do sleep 0.1; done; chgrp wheel /run/zorvak-model/model.sock; chmod 0660 /run/zorvak-model/model.sock'
+TimeoutStartSec=60
+UMask=0077
+DynamicUser=yes
+RuntimeDirectory=zorvak-model
+RuntimeDirectoryMode=0755
+CacheDirectory=zorvak-model
+Environment=HOME=/var/cache/zorvak-model XDG_CACHE_HOME=/var/cache/zorvak-model
+# When memory runs out, the model goes before the desktop and open programs do.
+OOMScoreAdjust=800
+Nice=5
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+InaccessiblePaths=-/run/agentd -/run/user
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes

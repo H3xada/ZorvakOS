@@ -7,8 +7,7 @@ the owner's controls; store.py the app store, settings_actions.py settings,
 web.py the browser, memory.py what agents remember, timeline.py the time machine, apps.py
 the terminal and editor that people see, files.py the file manager, approvals.py what
 agents have to ask a person first, phone.py the paired phones, machine.py the layers
-under the desktop, and work.py what
-makes agents need fewer steps.
+under the desktop, models.py open AI models, and work.py what makes agents need fewer steps.
 """
 
 import base64
@@ -27,6 +26,7 @@ from .desktop import find_desktop
 from .files import FilesActions
 from .machine import MachineActions
 from .memory import MemoryActions
+from .models import ModelActions
 from .phone import PhoneActions
 from .screen import Screen
 from .settings_actions import SettingsActions
@@ -47,7 +47,7 @@ OWNER_ACTIONS = {"undo", "restore", "resume", "permission_set", "approval_answer
 OWNER_ONLY = {"resume", "permission_set", "approval_answer", "phone_on", "phone_off", "phone_pair", "phone_remove"}
 # What our own apps ask to show their pages.
 APP_LOOKS = {"phone_show", "setting_list", "setting_find", "network_wifi_list", "app_search", "app_details", "app_list",
-             "app_progress", "background_show", "memory_find", "status", "log", "restore_points", "boot_status",
+             "app_progress", "background_show", "memory_find", "model_list", "status", "log", "restore_points", "boot_status",
              "permission_show", "approval_list", "timeline_list", "timeline_show", "timeline_picture",
              "timeline_preview", "timeline_status"}  # fmt: skip
 ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", "approval_list", "phone_show",
@@ -56,7 +56,7 @@ ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop", "permission_show", 
 
 class Actions(
     MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions,
-    MemoryActions, PermissionActions, PhoneActions, TimelineActions,
+    MemoryActions, PermissionActions, PhoneActions, TimelineActions, ModelActions,
 ):  # fmt: skip
     def __init__(self, *args):
         super().__init__(*args)
@@ -479,7 +479,8 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions)  # fmt: skip
+                      WorkActions, MemoryActions, PermissionActions, PhoneActions, TimelineActions,
+                      ModelActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

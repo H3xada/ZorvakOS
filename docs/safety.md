@@ -71,12 +71,15 @@ used the screen. You can play it like a film, go back to just before any step, o
 
 - An agent has root. One that sets out to can switch off the stop button, the log and the restore
   points. In a virtual machine, take a snapshot from outside; that one is out of its reach.
+- An AI agent can be misled. A letter, file or website can hide orders to it, and small models in particular may
+  obey them. Let it ask before changes when it reads things from others.
 - Undoing a command puts back the files it changed in home folders and `/etc`, and leaves the others alone.
   While a job or Windows program still runs, or when what it changed is not known, `aictl undo` puts everything
   there back, your own changes since then included. A restore point is made first, so you can go forward again.
 - A file that you save, move or delete while an agent's command runs may count as the agent's. ZorvakOS notices
   what other programs write, but not a file that is only moved or deleted. The list before going back shows it.
 - Without Btrfs, which ZorvakOS uses by default, commands can only be taken back in `/etc`.
+- Undoing the removal of an AI model downloads it again.
 - Formatting a disk cannot be undone.
 - Undo does not cover the rest of `/var`, system updates (use `aictl system rollback`), or anything that
   left the computer, such as a sent message.
