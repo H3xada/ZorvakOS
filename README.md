@@ -105,8 +105,7 @@ virtual machine. To hear about the next ones, press **Watch** at the top of this
 **Releases**.
 
 On a computer you can erase, a [Windows program](docs/install.md#from-windows-without-a-usb-drive) can replace
-Windows with ZorvakOS, without a USB drive. It has only been tested in virtual machines, and its download comes
-once a last problem is fixed.
+Windows with ZorvakOS, without a USB drive. It has only been tested in virtual machines.
 
 To look around, use a virtual machine with UEFI, 8 GB of memory and a 64 GB disk, and
 follow the [install guide](docs/install.md). It also has the steps for a real computer, which **erase

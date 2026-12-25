@@ -46,9 +46,6 @@ Bazzite's kernel is signed with.
 
 ## From Windows, without a USB drive
 
-> [!NOTE]
-> The download is not published yet: one last problem, with disks that Windows encrypts, is being fixed.
-
 [ZorvakOS-Setup.exe](https://github.com/H3xada/ZorvakOS/releases/latest/download/ZorvakOS-Setup.exe) puts the
 installer on the computer's own disk and starts it. **At the end, Windows and every file on that disk are gone.**
 It has replaced Windows 11 in virtual machines, but has not been tried on a real computer.
