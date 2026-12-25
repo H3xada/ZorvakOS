@@ -52,7 +52,7 @@ chmod 0755 /usr/bin/zorvak-files
 # system_files, its window frames are compiled in the Containerfile.
 packages jetbrains-mono-fonts rsms-inter-fonts
 cp -av /ctx/desktop/. /
-chmod 0755 /usr/libexec/zorvak-background
+chmod 0755 /usr/libexec/zorvak-background /usr/libexec/zorvak-desk
 unresolved=$(find /ctx/desktop -name '*.so' -exec ldd -r {} + 2>&1 | grep -E 'not found|undefined symbol' || true)
 [[ -z $unresolved ]] || { echo "The desktop's compiled parts do not fit this system: $unresolved"; exit 1; }
 set_() { # FILE GROUP[,SUBGROUP...] KEY VALUE

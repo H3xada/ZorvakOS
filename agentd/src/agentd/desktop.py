@@ -1,9 +1,15 @@
-"""Finding the person's desktop session, so agents can open programs in it."""
+"""Finding the desktop an action is for, so agents can open programs in it.
 
+That is the person's own, or the hidden desktop of the agent that asked (desks.py).
+"""
+
+import contextlib
 import pwd
 import shlex
 import stat
 import subprocess
+from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +34,36 @@ def _is_socket(path: Path) -> bool:
         return False
 
 
+_desk: ContextVar = ContextVar("desk", default=None)
+
+
+def current_desk():
+    """The hidden desktop that what runs now is for, or None for the person's."""
+    return _desk.get()
+
+
+@contextlib.contextmanager
+def on(desk) -> Iterator[None]:
+    """Everything inside is for this hidden desktop, or for the person's with None. Threads do not take it over."""
+    before = _desk.set(desk)
+    try:
+        yield
+    finally:
+        _desk.reset(before)
+
+
+def sockets(root: Path, pattern: str) -> list[Path]:
+    """Where ZorvakOS's own programs on this desktop answer; root holds the folders of signed-in people."""
+    desk = current_desk()
+    return sorted(root.glob(f"*/{pattern}") if desk is None else desk.runtime.glob(pattern))
+
+
 def find_desktop() -> Desktop:
+    desk = current_desk()
+    return find_person() if desk is None else desk.desktop()
+
+
+def find_person() -> Desktop:
     for runtime in sorted(RUNTIME_ROOT.glob("*")):
         if not runtime.name.isdigit() or int(runtime.name) < 1000:
             continue

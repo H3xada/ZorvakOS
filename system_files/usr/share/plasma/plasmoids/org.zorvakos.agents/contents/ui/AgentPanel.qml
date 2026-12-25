@@ -58,6 +58,73 @@ Item {
             elide: Text.ElideRight
         }
 
+        // Agents that work on a hidden desktop, where nobody sees them.
+        ListView {
+            id: hidden
+            Layout.fillWidth: true
+            Layout.topMargin: count > 0 ? 14 : 0
+            implicitHeight: Math.min(count, 4) * 52
+            visible: count > 0
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: panel.feed.desks
+            Accessible.role: Accessible.List
+            Accessible.name: i18n("Hidden desktops")
+
+            delegate: Item {
+                id: desk
+                required property var modelData
+                readonly property string state: modelData.stopped ? i18n("Stopped by you") : modelData.waiting ? i18n("Waits for its turn") : modelData.task || i18n("Open")
+
+                width: hidden.width
+                height: 52
+                Accessible.role: Accessible.ListItem
+                Accessible.name: title.text + ": " + state
+
+                Rectangle {
+                    width: parent.width
+                    height: 1.5
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.14)
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 13
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            id: title
+                            Layout.fillWidth: true
+                            text: desk.modelData.agent ? i18n("%1 on %2", desk.modelData.agent, desk.modelData.name) : desk.modelData.name
+                            textFormat: Text.PlainText
+                            color: Kirigami.Theme.textColor
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            id: about
+                            Layout.fillWidth: true
+                            text: desk.state
+                            textFormat: Text.PlainText
+                            color: Kirigami.Theme.disabledTextColor
+                            font.pixelSize: 14
+                            elide: Text.ElideRight
+                            HoverHandler { id: overAbout }
+                            Controls.ToolTip.visible: overAbout.hovered && about.truncated
+                            Controls.ToolTip.text: desk.state
+                        }
+                    }
+                    LinkButton {
+                        visible: !panel.feed.stopped
+                        text: desk.modelData.stopped ? i18n("Let it work") : i18n("Stop")
+                        Accessible.name: i18n("%1 on %2", text, desk.modelData.name)
+                        onClicked: desk.modelData.stopped ? panel.feed.resumeDesk(desk.modelData.name) : panel.feed.stopDesk(desk.modelData.name)
+                    }
+                }
+            }
+        }
+
         ListView {
             id: list
             Layout.fillWidth: true

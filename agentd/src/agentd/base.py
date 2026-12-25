@@ -1,13 +1,15 @@
 """What every group of actions shares: paths, restore points and system tools."""
 
+import contextvars
 import os
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from .config import Config
-from .desktop import find_desktop
+from .desktop import current_desk, find_desktop
 from .journal import Journal
 from .processes import Processes
 from .undo import UndoStore
@@ -34,6 +36,26 @@ def system(*command: str, timeout: float = 1800, stdin: str | None = None) -> st
     return result.stdout.strip()
 
 
+class PerDesktop:
+    """Something an agent works with that each desktop has one of, made when first used there."""
+
+    _making = threading.RLock()
+
+    def __init__(self, make: Callable):
+        self._make = make
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self._name = name
+
+    def __get__(self, actions: "Base", owner: type):
+        desk = current_desk()
+        parts = actions._parts if desk is None else desk.parts
+        with self._making:
+            if self._name not in parts:
+                parts[self._name] = self._make(actions)
+            return parts[self._name]
+
+
 class Base:
     def __init__(self, config: Config, journal: Journal, processes: Processes):
         self._config = config
@@ -42,11 +64,30 @@ class Base:
         self._undo = UndoStore(config)
         self._current = threading.local()
         self._news = None  # set by the service: what happens on this computer
+        self._parts: dict[str, object] = {}  # of the person's desktop, see PerDesktop
+        self._person_watch = None  # set by the service: keeps the live copy of the screen
 
     @property
     def _id(self) -> int:
         """The log number of the action this thread is carrying out."""
         return self._current.id
+
+    @property
+    def _watch(self):
+        desk = current_desk()
+        return self._person_watch if desk is None else desk.watch
+
+    def _follow(self, work: Callable[[], None], pause: float) -> None:
+        """Do something again and again beside everything else, for as long as this desktop is there."""
+        desk = current_desk()
+        session = desk and desk.session
+
+        def repeat() -> None:
+            while desk is None or desk.session is session:
+                work()
+                time.sleep(pause)
+
+        threading.Thread(target=contextvars.copy_context().run, args=(repeat,), daemon=True).start()
 
     # While an undo runs an action backwards, that action records nothing itself.
 
@@ -57,6 +98,17 @@ class Base:
     def _checkpoint(self, label: str) -> None:
         if not self._reversing:
             self._undo.checkpoint(self._id, label)
+            self._current.keep_end = True
+
+    def _later_kept(self) -> None:
+        """What this action started goes on after it, so its end is not the end of its changes."""
+        self._current.keep_end = False
+
+    def _step_ended(self) -> None:
+        """Called by the service after each action."""
+        if getattr(self._current, "keep_end", False):
+            self._current.keep_end = False
+            self._undo.finish(self._id)
 
     def _keep(self, label: str, paths: list[Path]) -> None:
         if not self._reversing:

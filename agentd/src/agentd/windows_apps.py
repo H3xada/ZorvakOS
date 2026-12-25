@@ -4,6 +4,7 @@ A folder of its own means that programs cannot break each other, and that
 removing one leaves nothing behind. Proton, started by umu-run, runs them.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .base import ActionError
+from .processes import environment
 
 ABOUT = "zorvak-app.json"
 GOOD_TYPES = {"exe", "inno", "nullsoft", "burn", "msi", "wix", "zip", "portable"}
@@ -267,12 +269,14 @@ def read_about(prefix: Path) -> dict | None:
         return None
 
 
+def programs_in(prefix: Path) -> list[int]:
+    """What runs in a Windows folder now."""
+    pids = [int(p.name) for p in Path("/proc").glob("[0-9]*")]
+    return [pid for pid in pids if environment(pid).get("WINEPREFIX") == str(prefix)]
+
+
 def end_programs(prefix: Path) -> None:
     """End what still runs in a Windows folder, so that nothing writes into it any more."""
-    wanted = f"WINEPREFIX={prefix}".encode()
-    for process in Path("/proc").glob("[0-9]*"):
-        try:
-            if wanted in (process / "environ").read_bytes().split(b"\0"):
-                os.kill(int(process.name), 9)
-        except (OSError, ValueError):
-            continue
+    for pid in programs_in(prefix):
+        with contextlib.suppress(OSError):
+            os.kill(pid, 9)

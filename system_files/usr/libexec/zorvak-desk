@@ -1,0 +1,46 @@
+#!/bin/sh
+# A hidden desktop for an agent: zorvak-desk WIDTH HEIGHT. agentd starts it as the
+# person, with a runtime folder of its own in XDG_RUNTIME_DIR; see desks.py.
+set -eu
+
+# KWin starts this script again, without a size, once programs can open. It says
+# where X11 programs find this desktop; Xwayland itself starts with the first one.
+if [ $# -eq 0 ]; then
+    dbus-update-activation-environment DISPLAY XAUTHORITY
+    printf 'DISPLAY=%s\nXAUTHORITY=%s\n' "$DISPLAY" "${XAUTHORITY:-}" > "$XDG_RUNTIME_DIR/ready.new"
+    mv "$XDG_RUNTIME_DIR/ready.new" "$XDG_RUNTIME_DIR/ready"
+    exit
+fi
+
+# These keep one file for the whole account, so a second one would damage what
+# the person's own desktop has open, or they only make sense on a real screen.
+services=$XDG_RUNTIME_DIR/dbus-1/services
+mkdir -m 700 "$XDG_RUNTIME_DIR/dbus-1" "$services"
+for name in org.kde.kwalletd5 org.kde.kwalletd6 org.freedesktop.secrets org.freedesktop.Notifications \
+    org.kde.ActivityManager org.kde.baloo org.kde.kded6 org.kde.kglobalaccel org.kde.krunner \
+    org.kde.plasmashell org.kde.Solid.PowerManagement org.kde.KScreen; do
+    printf '[D-BUS Service]\nName=%s\nExec=/bin/false\n' "$name" > "$services/$name.service"
+done
+
+# dbus-broker would share the person's own accessibility bus.
+export ATSPI_DBUS_IMPLEMENTATION=dbus-daemon
+dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork --nopidfile --nosyslog &
+until [ -S "$XDG_RUNTIME_DIR/bus" ]; do
+    kill -0 $!
+    sleep 0.01
+done
+
+# KWin remembers screens and windows; what it learns here is not for the person's
+# desktop. Without animations, agents see the end of every change right away.
+config=$XDG_RUNTIME_DIR/config
+mkdir -m 700 "$config"
+printf '[KDE]\nAnimationDurationFactor=0\n' > "$config/kdeglobals"
+
+# Agents type by the keys of a US keyboard.
+unset WAYLAND_DISPLAY QT_QPA_PLATFORM KDE_FULL_SESSION KDE_SESSION_VERSION \
+    XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS XKB_DEFAULT_RULES XKB_DEFAULT_MODEL
+export KWIN_XKB_DEFAULT_KEYMAP=1 XKB_DEFAULT_LAYOUT=us
+# On this private bus only the agent's own programs can ask.
+export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+XDG_CONFIG_HOME=$config exec kwin_wayland --virtual --xwayland --no-lockscreen --no-global-shortcuts \
+    --width "$1" --height "$2" --socket wayland-0 "$0"

@@ -15,7 +15,10 @@ import threading
 from pathlib import Path
 
 from .actions import ALWAYS_ALLOWED, APP_LOOKS, OWNER_ACTIONS, Actions, all_actions
+from .base import ActionError
 from .config import Config
+from .desks import Desks
+from .desktop import current_desk, on
 from .feed import Feed
 from .journal import Journal
 from .processes import Processes, Stopped
@@ -35,32 +38,61 @@ class Service:
         self.watch = Watch(config, self.processes)
         self.actions = Actions(config, self.journal, self.processes)
         self.actions._news = self.watch.news
-        self.actions._watch = self.watch
+        self.actions._person_watch = self.watch
         self.actions._run_step = self._run
-        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records)
+        self.desks = self.actions._desks = Desks(config, self.processes, self.watch.news, self._follow_programs)
+        self.actions._undo.others_work = lambda: bool(self.desks.open())
+        self.feed = Feed(lambda: self.processes.stopped, self.actions._undo.records, self.actions._desk_states)
         self._known = all_actions()
         # The Settings and Store apps watch this file, to show what an agent changed right away.
         self._changed = config.socket.parent / "changed"
 
+    def _follow_programs(self) -> None:
+        """Hear what happens in ZorvakOS's own programs on this desktop."""
+        self.actions._follow_browser()
+        self.actions._follow_apps()
+        self.actions._follow_files()
+
     def handle(self, request: dict, pid: int, uid: int) -> dict:
         if request["action"] == "adopt":
             return self._adopt(pid)
-        caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid}
+        caller = {"agent": request.get("agent", ""), "via": request.get("via", ""), "pid": pid, "uid": uid,
+                  "desk": request.get("desk", "")}  # fmt: skip
         if caller["via"] == "app":
             return self._run_for_app(request["action"], request.get("args", {}), caller)
-        self.watch.agent_works()
         reply = self._run(request["action"], request.get("args", {}), caller)
-        news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
+        with on(self._where(caller)):
+            news = self.watch.news.unread(_reader(caller), request["action"].startswith("screen_"))
         return {**reply, "news": news} if news else reply
 
+    def _where(self, caller: dict):
+        """The hidden desktop the caller works on, if any; also for what is only said about it."""
+        try:
+            return self.desks.of(caller)
+        except ActionError:
+            return None
+
     def _run(self, action: str, args: dict, caller: dict) -> dict:
+        with on(self._where(caller)):
+            return self._run_there(action, args, caller)
+
+    def _run_there(self, action: str, args: dict, caller: dict) -> dict:
         action_id = self.journal.new_id()
-        self.journal.write(action_id, "start", action=action, args=args, **caller)
-        self.feed.started(action_id, action, args, caller["agent"])
+        desk = current_desk()
+        about = {"agent": caller["agent"], "via": caller["via"], "pid": caller["pid"], "uid": caller["uid"]}
+        self.journal.write(action_id, "start", action=action, args=args, **about, desk=desk.name if desk else "")
+        self.feed.started(action_id, action, args, caller["agent"], desk.name if desk else "")
         try:
             self._check(action, args, caller["via"], caller["pid"])
+            self.desks.of(caller)  # says so when that desktop does not exist
+            watch = self.actions._watch
+            if watch is not None:
+                watch.agent_works()
             self.actions._current.id, self.actions._current.caller = action_id, caller
-            result = getattr(self.actions, action)(**args)
+            try:
+                result = getattr(self.actions, action)(**args)
+            finally:
+                self.actions._step_ended()
         except Exception as error:
             message = str(error) or type(error).__name__
             self.journal.write(action_id, "failed", error=message)
@@ -76,6 +108,10 @@ class Service:
 
     def _run_for_app(self, action: str, args: dict, caller: dict) -> dict:
         """What a person does in the Settings and Store apps. What only looks is not worth a line in the log."""
+        with on(self._where(caller)):
+            return self._run_for_app_there(action, args, caller)
+
+    def _run_for_app_there(self, action: str, args: dict, caller: dict) -> dict:
         if self.processes.contains(caller["pid"]):
             caller["via"] = "mcp"  # an agent opened the app itself, so it stops with the agents
         if action not in APP_LOOKS:
@@ -103,6 +139,7 @@ class Service:
             if self.processes.stopped:
                 raise Stopped
             self.processes.adopt(pid)
+            self.desks.adopted(pid)
             self._stay_awake(pid)
         except Exception as error:
             return {"ok": False, "error": str(error)}
@@ -176,9 +213,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with Server(Config()) as server:
         server.service.watch.start()
-        server.service.actions._follow_browser()
-        server.service.actions._follow_apps()
-        server.service.actions._follow_files()
+        server.service._follow_programs()
         log.info("agentd is ready")
         server.serve_forever()
 

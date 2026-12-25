@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QLocalSocket>
 #include <QObject>
 #include <QStringList>
@@ -16,6 +17,7 @@ class AgentFeed : public QObject
     Q_PROPERTY(QStringList working READ working NOTIFY changed)
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
     Q_PROPERTY(QVariantMap undoable READ undoable NOTIFY changed)
+    Q_PROPERTY(QVariantList desks READ desks NOTIFY changed)
 
 public:
     explicit AgentFeed(QObject *parent = nullptr);
@@ -26,6 +28,8 @@ public:
     QStringList working() const { return m_state.value(QStringLiteral("working")).toStringList(); }
     QVariantList steps() const { return m_state.value(QStringLiteral("steps")).toList(); }
     QVariantMap undoable() const { return m_state.value(QStringLiteral("undo")).toMap(); }
+    // The hidden desktops: name, agent, task, whether it waits for its turn, and whether the owner stopped it.
+    QVariantList desks() const { return m_state.value(QStringLiteral("desks")).toList(); }
 
     // The agent that uses a window at this moment, or nothing.
     Q_INVOKABLE QString userOf(const QString &caption, const QString &windowClass, bool active) const;
@@ -33,6 +37,9 @@ public:
     Q_INVOKABLE void stop() { send(QStringLiteral("stop")); }
     Q_INVOKABLE void resume() { send(QStringLiteral("resume")); }
     Q_INVOKABLE void undo() { send(QStringLiteral("undo")); }
+    // Only the agent on one hidden desktop.
+    Q_INVOKABLE void stopDesk(const QString &name) { send(QStringLiteral("stop"), {{QStringLiteral("desk"), name}}); }
+    Q_INVOKABLE void resumeDesk(const QString &name) { send(QStringLiteral("resume"), {{QStringLiteral("desk"), name}}); }
 
 Q_SIGNALS:
     void changed();
@@ -42,7 +49,7 @@ Q_SIGNALS:
 private:
     void follow();
     void read();
-    void send(const QString &action);
+    void send(const QString &action, const QJsonObject &args = {});
 
     QLocalSocket m_socket;
     QTimer m_retry;

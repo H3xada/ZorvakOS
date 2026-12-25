@@ -18,6 +18,7 @@ and reaches every layer, from the kernel to the buttons of an open program.
 | Settings | `setting`: find, read and change them by name, and everything KDE can set |
 | Programs | `app`: search, install, update and remove Linux and Windows programs; `exe`: run any .exe |
 | ZorvakOS programs | `browser`, `files` |
+| Other agents | `team`, `desk`: several agents at once, each on its own hidden desktop |
 
 `aictl find-actions` lists all of them, and `aictl find-actions firewall` explains some.
 
@@ -45,6 +46,37 @@ tools by itself and runs under the stop button. Any other agent can use the MCP 
 talks over stdin and stdout; start it with `aictl agent NAME` to put it under the stop button too.
 
 Members of the `wheel` group may use the agent control; it gives them root without a password.
+
+## Several agents at once
+
+An agent can start others, one for each task, and gather their answers:
+
+```bash
+aictl team start "Compare three laptops and write laptops.md" "Sort the photos in ~/Pictures by month"
+aictl team wait
+```
+
+Each gets a **hidden desktop**: a screen, mouse, keyboard, clipboard and windows of its own that no monitor
+shows. So agents do not fight over your mouse or get in each other's windows, and you can go on working. All
+that agents do on your screen works there too: the screen as text, pictures, the browser, Windows programs, news,
+undo and stop. Any agent can also open one for itself with `desk_open`, and `desk_use` goes back to your desktop.
+
+- **It is KWin**, the program that draws your own desktop too, drawing into memory. It starts in about 0.2
+  seconds, when something on it is first needed, and closes when its agent is done.
+- **Memory**, measured in a test container: about 50 MB for an empty one, 130 MB with a text editor open and
+  390 MB with the browser. The agent itself comes on top. As many agents work at once as the free memory
+  allows, and the others wait for their turn; `--at-once` sets the number.
+- **Any agent program** that takes a task as its last argument works: `--agent claude`, `codex`, `gemini`,
+  `zorvak` or a command of your own. Each uses your account with that service, so a team uses it up faster.
+- **Files are shared**, yours and between the agents. Give each its own files to change, or a copy of a
+  folder with `fork_create`.
+
+What does not work on a hidden desktop:
+
+- Sound, and saved passwords in KWallet.
+- Programs that allow only one of themselves per person, such as Steam or Firefox, while you have them open.
+- One Windows folder on two desktops at once; `exe_run` says so and takes another `prefix`.
+- The browser starts with a copy of your sign-ins, and what is new in it is gone when the desktop closes.
 
 ## Seeing without screenshots
 

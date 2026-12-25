@@ -1,6 +1,7 @@
 """Sends one action to agentd and returns its answer."""
 
 import json
+import os
 import socket
 
 from .config import Config
@@ -26,7 +27,7 @@ def ask(action: str, args: dict, agent: str, via: str) -> tuple[object, list[str
             raise AgentdError("agentd is not running") from None
         except PermissionError:
             raise AgentdError("This user may not control the system through agentd") from None
-        request = {"action": action, "args": args, "agent": agent, "via": via}
+        request = {"action": action, "args": args, "agent": agent, "via": via, "desk": os.environ.get("AGENTD_DESK", "")}
         connection.sendall(json.dumps(request).encode() + b"\n")
         with connection.makefile("rb") as stream:
             line = stream.readline()

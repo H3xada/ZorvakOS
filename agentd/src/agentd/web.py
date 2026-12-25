@@ -2,36 +2,33 @@
 
 import base64
 import json
-import threading
 import time
 from pathlib import Path
 from typing import Literal
 
-from .base import ActionError, Base
+from .base import ActionError, Base, PerDesktop
 from .browser import FILLABLE, TICKED, Browser, Page
-from .desktop import RUNTIME_ROOT
+from .desktop import RUNTIME_ROOT, current_desk, on, sockets
 
 BROWSER = "zorvak-browser"
 MOST_TEXT = 20_000
 
 
 class WebActions(Base):
-    def __init__(self, *args):
-        super().__init__(*args)
-        self._browser = Browser(
-            lambda: next(iter(RUNTIME_ROOT.glob("*/zorvak-browser.sock")), RUNTIME_ROOT / "none"),
-            lambda text, kind, **more: self._news.add(text, kind, **more),
-        )
+    def _connect_browser(self) -> Browser:
+        desk = current_desk()
+
+        def tell(text: str, kind: str, **more) -> None:
+            with on(desk):
+                self._news.add(text, kind, **more)
+
+        return Browser(lambda: next(iter(sockets(RUNTIME_ROOT, "zorvak-browser.sock")), RUNTIME_ROOT / "none"), tell)
+
+    _browser = PerDesktop(_connect_browser)
 
     def _follow_browser(self) -> None:
         """Stay connected whenever the browser is open, so that agents hear what goes wrong in it."""
-
-        def follow() -> None:
-            while True:
-                self._browser.connect()
-                time.sleep(2)
-
-        threading.Thread(target=follow, daemon=True).start()
+        self._follow(lambda: self._browser.connect(), 2)
 
     def _tab(self, tab: str) -> tuple[Browser, Page]:
         if not self._browser.connect():

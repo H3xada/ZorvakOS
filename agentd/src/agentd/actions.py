@@ -5,8 +5,8 @@ line are both generated from these signatures and docstrings, so the two always
 offer the same things. This file holds files, Windows programs, the screen and
 the owner's controls; store.py the app store, settings_actions.py settings,
 web.py the browser, apps.py the terminal and editor that people see, files.py
-the file manager, machine.py the layers under the desktop, and work.py what
-makes agents need fewer steps.
+the file manager, machine.py the layers under the desktop, work.py what makes
+agents need fewer steps, and teams.py several agents at once.
 """
 
 import base64
@@ -19,15 +19,17 @@ from pathlib import Path
 from typing import Literal
 
 from .apps import AppActions
-from .base import ActionError, system
-from .desktop import find_desktop
+from .base import ActionError, PerDesktop, system
+from .desktop import current_desk, find_desktop
 from .files import FilesActions
 from .machine import MachineActions
+from .processes import environment
 from .screen import Screen
 from .settings_actions import SettingsActions
 from .store import StoreActions
+from .teams import TeamActions
 from .web import WebActions
-from .windows_apps import proton_env
+from .windows_apps import programs_in, proton_env
 from .work import WorkActions
 
 PREFIXES = ".local/share/agentd/prefixes"
@@ -42,11 +44,9 @@ ALWAYS_ALLOWED = {"status", "log", "restore_points", "stop"}
 
 
 class Actions(
-    MachineActions, WorkActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
+    MachineActions, WorkActions, TeamActions, WebActions, AppActions, FilesActions, SettingsActions, StoreActions
 ):  # fmt: skip
-    def __init__(self, *args):
-        super().__init__(*args)
-        self._screen = Screen(self._processes)
+    _screen = PerDesktop(lambda actions: Screen(actions._processes))
 
     # Shell
 
@@ -173,10 +173,22 @@ class Actions(
             raise ActionError(f"{target} does not exist")
         folder = self._prefix(prefix)
         proton = proton_env(folder, find_desktop().home)
+        self._check_free(folder)
         self._checkpoint(f"run {target.name}")
         self._make_parents(folder)
         started = self._open_in_desktop(["umu-run", str(target), *(arguments or [])], proton)
+        self._later_kept()
         return {**started, "c_drive": str(folder / "drive_c")}
+
+    @staticmethod
+    def _check_free(folder: Path) -> None:
+        """One Windows folder shows its windows on one desktop: that of the first program in it."""
+        here = find_desktop().env["XDG_RUNTIME_DIR"]
+        for pid in programs_in(folder):
+            there = environment(pid).get("XDG_RUNTIME_DIR", here)
+            if there != here:
+                raise ActionError(f"A program in the Windows folder {folder.name} is open on another desktop; "
+                                  "use another prefix, or close it there")  # fmt: skip
 
     def exe_prefixes(self) -> list[str]:
         """List the Windows folders that exist."""
@@ -383,17 +395,29 @@ class Actions(
         Undoing a command or a Windows program puts home folders and /etc back
         to how they were before it, so it also reverts anything you changed
         there since. A restore point is made first, so restore can reverse it.
+
+        While several agents work, each undoes only its own actions, and of a
+        command only the files that nobody else changed since; the answer
+        names those left alone. The owner's undo takes the latest of everyone.
         """
-        pending = [r for r in self._undo.records() if not r["undone"] and not r.get("safety")][:steps]
+        pending = [r for r in self._undo.records() if self._may_undo(r)][:steps]
         if not pending:
             raise ActionError("There is nothing to undo")
         self._safety_checkpoint("before undo")
         done = []
         for record in pending:
-            self._put_back(record)
+            left_alone = self._put_back(record)
             self._undo.mark_undone(record["id"])
-            done.append(f"{record['id']}: {record['label']}")
+            done.append(f"{record['id']}: {record['label']}{_left_alone(left_alone)}")
         return done
+
+    def _may_undo(self, record: dict) -> bool:
+        if record["undone"] or record.get("safety"):
+            return False
+        desk, caller = current_desk(), self._current.caller
+        if desk is None and caller["via"] in ("cli", "app") and caller["agent"] == "owner":
+            return True
+        return record.get("desk", "") == (desk.name if desk is not None else "")
 
     def restore(self, action_id: int) -> str:
         """Put home folders and /etc back to a restore point. A new one is made first."""
@@ -401,37 +425,59 @@ class Actions(
         if record["kind"] != "checkpoint":
             raise ActionError(f"Action {action_id} has no full restore point; use undo")
         self._safety_checkpoint(f"before restoring {action_id}")
-        self._put_back(record)
+        self._put_back(record, whole=True)
         return f"Restored {', '.join(record['covers'])} from before action {action_id}"
 
     def _safety_checkpoint(self, label: str) -> None:
         self._undo.checkpoint(self._id, label, safety=True)
 
-    def _put_back(self, record: dict) -> None:
+    def _put_back(self, record: dict, whole: bool = False) -> list[str]:
+        """Answers with the files that were left alone, because someone else changed them too."""
         if record["kind"] == "reverse":
             self._current.reversing = True
             try:
                 getattr(self, record["action"])(**record["args"])
             finally:
                 self._current.reversing = False
-            return
-        covered = self._undo.restore(record)
+            return []
+        left_alone = []
+        if record["kind"] == "checkpoint" and not whole and self._undo.is_shared(record):
+            left_alone = self._undo.restore_own(record)
+            covered = record["covers"]
+        else:
+            covered = self._undo.restore(record)
         units_changed = any(path.startswith("/etc/systemd/") for path in covered)
         if (record["kind"] == "checkpoint" or units_changed) and Path("/run/systemd/system").is_dir():
             # Let services notice that their files in /etc changed.
             for command in (["systemctl", "daemon-reload"], ["nmcli", "connection", "reload"]):
                 if shutil.which(command[0]):
                     subprocess.run(command, capture_output=True)
+        return left_alone
 
-    def stop(self) -> str:
-        """Stop every agent and everything they started, until the owner resumes."""
+    def stop(self, desk: str = "") -> str:
+        """Stop every agent and everything they started, until the owner resumes.
+
+        With the name of a hidden desktop, only the agent there and what it started.
+        """
+        if desk:
+            self._stop_desk(desk)
+            return f"The agent on {desk} is stopped"
         self._processes.stop_all()
         return "Agents are stopped"
 
-    def resume(self) -> str:
-        """Let agents work again after a stop. Only for the owner."""
-        self._processes.resume()
+    def resume(self, desk: str = "") -> str:
+        """Let agents work again after a stop, or only the one of a hidden desktop. Only for the owner."""
+        if desk and desk not in self._processes.stopped_desks:
+            raise ActionError(f"No agent on {desk} is stopped")
+        self._processes.resume(desk)
         return "Agents can work again"
+
+
+def _left_alone(paths: list[str]) -> str:
+    if not paths:
+        return ""
+    more = f" and {len(paths) - 10} more" if len(paths) > 10 else ""
+    return f". Left alone, because someone else changed them too: {', '.join(paths[:10])}{more}"
 
 
 def _service_state(name: str, operation: str) -> str:
@@ -444,7 +490,7 @@ def all_actions() -> dict[str, object]:
     return {
         name: function
         for group in (Actions, StoreActions, SettingsActions, WebActions, AppActions, FilesActions, MachineActions,
-                      WorkActions)  # fmt: skip
+                      WorkActions, TeamActions)  # fmt: skip
         for name, function in vars(group).items()
         if callable(function) and not name.startswith("_")
     }

@@ -5,6 +5,7 @@ these do many things in one step, wait inside the system instead of asking
 again and again, and answer with what changed.
 """
 
+import contextvars
 import inspect
 import re
 import shutil
@@ -16,7 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
-from .base import ActionError, Base, system
+from .base import ActionError, Base, PerDesktop, system
+from .desktop import current_desk, on
 from .processes import Stopped
 from .shell_session import ShellSession
 
@@ -24,31 +26,35 @@ FORK = re.compile(r"\.(.+)\.fork\d+-\d+")
 
 
 class WorkActions(Base):
+    # Each hidden desktop has its own, because agents that work side by side choose the same names.
+    _sessions: dict[str, ShellSession] = PerDesktop(lambda _: {})
+    _session_lock = PerDesktop(lambda _: threading.Lock())
+
     def __init__(self, *args):
         super().__init__(*args)
         self._jobs: dict[int, dict] = {}
-        self._sessions: dict[str, ShellSession] = {}
-        self._session_lock = threading.Lock()
         self._run_step = None  # set by the service: carries out one logged action
 
-    def batch(self, steps: list[dict], parallel: bool = False, stop_on_error: bool = True) -> list[dict]:
+    def batch(self, steps: list[dict], parallel: bool = False, stop_on_error: bool = True, desk: str = "") -> list[dict]:
         """Do many actions in one call. This is the fastest way to work.
 
         Each step is {"action": NAME, "args": {...}} and can be any action,
         also one that is not in your list of tools; find_actions names them.
         Steps run in order and end at the first failure, or all at once when
         parallel is true. Put a wait_for step where something needs time.
+        With desk they happen on that hidden desktop, see desk_open.
         """
         for step in steps:
             if not isinstance(step.get("action"), str) or step["action"] == "batch":
                 raise ActionError('Each step needs an "action" by name, and a batch cannot hold a batch')
         own, caller = self._id, self._current.caller
+        where = {**caller, "named_desk": desk} if desk else caller
 
         def run(step: dict) -> dict:
             self._current.caller = caller
             started = time.monotonic()
-            reply = self._run_step(step["action"], step.get("args") or {}, caller)
-            self._current.id = own
+            reply = self._run_step(step["action"], step.get("args") or {}, where)
+            self._current.id, self._current.caller = own, caller
             outcome = {"result": reply["result"]} if reply["ok"] else {"error": reply["error"]}
             return {"action": step["action"], "id": reply["id"], **outcome,
                     "seconds": round(time.monotonic() - started, 2)}  # fmt: skip
@@ -158,7 +164,8 @@ class WorkActions(Base):
                 return f"unknown: {error}"
 
         with ThreadPoolExecutor(8) as pool:
-            return dict(zip(questions, pool.map(ask, questions.values()), strict=True))
+            asked = [pool.submit(contextvars.copy_context().run, ask, question) for question in questions.values()]
+            return dict(zip(questions, (answer.result() for answer in asked), strict=True))
 
     # Terminals and background work
 
@@ -195,6 +202,8 @@ class WorkActions(Base):
             result = session.read(timeout)
         if self._processes.stopped:
             raise Stopped
+        if result["still_running"]:
+            self._later_kept()
         return {**result, "output": self._short(result["output"], 20_000, "session")}
 
     def shell_close(self, name: str) -> str:
@@ -219,11 +228,15 @@ class WorkActions(Base):
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             )  # fmt: skip
         self._jobs[self._id] = {"process": process, "command": command, "file": file, "started": time.time()}
-        threading.Thread(target=self._tell_end, args=(self._id, command, process), daemon=True).start()
+        self._later_kept()
+        threading.Thread(target=self._tell_end, args=(self._id, command, process, current_desk()), daemon=True).start()
         return {"job": self._id, "pid": process.pid}
 
-    def _tell_end(self, job: int, command: str, process: subprocess.Popen) -> None:
-        self._news.add(f"Job {job} ended with exit code {process.wait()}: {command[:100]}", "job")
+    def _tell_end(self, job: int, command: str, process: subprocess.Popen, desk) -> None:
+        exit_code = process.wait()
+        with on(desk):
+            self._undo.finish(job)
+            self._news.add(f"Job {job} ended with exit code {exit_code}: {command[:100]}", "job")
 
     def _job(self, job: int) -> dict:
         if job not in self._jobs:

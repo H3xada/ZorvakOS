@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from .base import ActionError, Base
-from .desktop import RUNTIME_ROOT, find_desktop
+from .base import ActionError, Base, PerDesktop
+from .desktop import RUNTIME_ROOT, current_desk, find_desktop, on, sockets
 from .editor import Editor
 from .processes import Stopped
 from .terminal import Terminal, Terminals
@@ -23,20 +23,17 @@ LOOK_WORKING, LOOK_IDLE = 0.5, 3  # seconds between looks at the open terminals
 
 
 class AppActions(Base):
-    def __init__(self, *args):
-        super().__init__(*args)
-        self._terminals = Terminals(
-            lambda: next(iter(RUNTIME_ROOT.glob("*/zorvak-terminal.sock")), RUNTIME_ROOT / "none")
-        )
-        self._editor = Editor(lambda: sorted(RUNTIME_ROOT.glob("*/zorvak-editor-*.sock")))
-        self._watch = None  # set by the service: keeps the live copy of the screen
-        self._borrowed: dict[int, tuple[Terminal, Path | None]] = {}  # where a command of an agent is running
-        self._borrowing = threading.Lock()
+    _terminals = PerDesktop(
+        lambda _: Terminals(lambda: next(iter(sockets(RUNTIME_ROOT, "zorvak-terminal.sock")), RUNTIME_ROOT / "none"))
+    )
+    _editor = PerDesktop(lambda _: Editor(lambda: sockets(RUNTIME_ROOT, "zorvak-editor-*.sock")))
+    _borrowed: dict[int, tuple[Terminal, Path | None]] = PerDesktop(lambda _: {})  # where an agent's command is running
+    _borrowing = threading.Lock()
 
     def _start_for_person(self, program: str, *arguments: str) -> None:
         """Start a program that is the person's own, so that stopping agents does not close it."""
         command = [program, *arguments]
-        if Path("/run/systemd/system").is_dir():
+        if current_desk() is None and Path("/run/systemd/system").is_dir():
             command = ["systemd-run", "--user", "--collect", "--quiet", "--", *command]
         self._open_in_desktop(command)
 
@@ -115,6 +112,8 @@ class AppActions(Base):
             self._give_back(terminal.id)
         if self._processes.stopped:
             raise Stopped
+        if result["still_running"]:
+            self._later_kept()
         return {**result, "output": self._short(result["output"], MOST_TEXT, "session")}
 
     def _give_back(self, number: int) -> None:
@@ -204,14 +203,16 @@ class AppActions(Base):
     # Following what the person does in them
 
     def _follow_apps(self) -> None:
-        threading.Thread(target=self._follow_terminals, daemon=True).start()
-        threading.Thread(target=self._follow_editors, daemon=True).start()
+        self._follow_terminals()
+        self._follow_editors()
 
     def _follow_terminals(self) -> None:
         """Put the text of terminals in the live copy of the screen, and tell when a command failed."""
         before: dict[int, Terminal] = {}
         shown = None
-        while True:
+
+        def look() -> None:
+            nonlocal before, shown
             try:
                 now = {t.id: t for t in self._terminals.list()}
                 windows = self._as_windows(now.values()) if now else None
@@ -231,6 +232,8 @@ class AppActions(Base):
             working = self._borrowed or (self._watch is not None and self._watch.agent_is_working)
             time.sleep(LOOK_WORKING if working else LOOK_IDLE)
 
+        self._follow(look, 0)
+
     def _tell_ended(self, terminal: Terminal | None, agent: bool) -> None:
         if terminal is not None and (agent or terminal.exit_code):
             self._news.add(f"Command ended in terminal {terminal.name} with exit code {terminal.exit_code}: "
@@ -249,15 +252,22 @@ class AppActions(Base):
 
     def _follow_editors(self) -> None:
         following: dict[Path, threading.Thread] = {}
+        desk, editor = current_desk(), self._editor
+
+        def tell(text: str) -> None:
+            with on(desk):
+                self._news.add(text, "editor")
 
         def follow(path: Path) -> None:
             with contextlib.suppress(OSError, ValueError, KeyError):
-                self._editor.follow(path, lambda text: self._news.add(text, "editor"))
+                editor.follow(path, tell)
 
-        while True:
-            following = {p: t for p, t in following.items() if t.is_alive()}
+        def look() -> None:
+            for path in [p for p, t in following.items() if not t.is_alive()]:
+                del following[path]
             for path in self._editor.paths():
                 if path not in following:
                     following[path] = threading.Thread(target=follow, args=(path,), daemon=True)
                     following[path].start()
-            time.sleep(0.5)
+
+        self._follow(look, 0.5)
